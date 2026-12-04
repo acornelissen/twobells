@@ -1,7 +1,7 @@
 # NaPTAN areas with bus stops in each cell of 0.1 by 0.1 degrees.
 # lat10 and lon10 are the cell's south-west corner times ten, rounded down.
 # Source: National Public Transport Access Nodes (NaPTAN), Department for Transport,
-# https://naptan.api.dft.gov.uk/ , downloaded 2026-10-09.
+# https://naptan.api.dft.gov.uk/ , downloaded 2026-12-04.
 # Contains public sector information licensed under the Open Government Licence v3.0:
 # https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
 # Built by tools/build_setup_data.py; rebuild rather than edit by hand.
@@ -3084,6 +3084,7 @@ lat10,lon10,areas
 580,-43,670
 580,-42,670
 580,-39,670
+580,-38,670
 580,-37,670
 581,-72,601
 581,-71,601
