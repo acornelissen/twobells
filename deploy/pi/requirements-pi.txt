@@ -4,9 +4,9 @@
 # install.sh and update.sh check they all import.
 # To update: change the version and paste both hashes from
 #   https://pypi.org/pypi/<name>/<version>/json  (urls[].digests.sha256)
-inky==2.6.0 \
-    --hash=sha256:3fd163e937f14f973e593a69e9558eba6fe666d5e46a17e7a82ff30849d7d009 \
-    --hash=sha256:bf9e6d8d6d7b2a5b34ab3e82bd26fe3b5ccdffcbf7c01c3b49d74df1f2f85679
+inky==2.7.0 \
+    --hash=sha256:23fd2d3f1c7d85a38a10d87f8dcc7ff4b34d535b535cddb9553db1cf488ac022 \
+    --hash=sha256:fa17518b1f419c080b45ca2ae79640e2816406c71cb1da9924bafd4097caf77c
 gpiodevice==0.1.0 \
     --hash=sha256:4d1716ebed3068dd233e9851612773cbdf7a194289b8ea0aaf712f2fe90b1adb \
     --hash=sha256:823185e2230aba7a015f00b9f8045840f8f9253d2d58c76950065f446eb417b2
