@@ -152,7 +152,7 @@ function tick() {
   if (tickBoards()) redrawBoards();
   tickStrips(new Map([...rowsById].map(([id, e]) => [id, e.row])), parseAt(snapshot.generated_at));
   attempt("next to catch", () => renderHero(rowsById, heroContext()));
-  if (!kiosk && shows("remind")) tickAlerts(rowsById);
+  if (!kiosk && shows("remind")) tickAlerts(rowsById, snapshot?.metro);
   if (announcing) {
     const trains = [...rowsById.values()].filter((e) => e.mode === "train").map((e) => e.row);
     attempt("station announcements", () => tickAnnouncements(snapshot, trains, now()));
@@ -185,7 +185,7 @@ $("main").addEventListener("click", (event) => {
 // A reminder set or cleared, in the sheet or the hero: fire it at once if it
 // is due, and show its bell in the row.
 const remindChanged = () => {
-  tickAlerts(rowsById);
+  tickAlerts(rowsById, snapshot?.metro);
   redrawBoards();
 };
 if (!kiosk) watchAlerts(() => {

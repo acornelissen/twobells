@@ -889,7 +889,7 @@ TRAM_ROW = {
 }
 # London's metro, live from TfL (snapshot.tfl_part): every row live, with no booked time.
 LONDON_ROW = {
-    "id": row_id, "line": str, "line_id": str,
+    "id": row_id, "line": str, "line_id": str, "anonymous_prediction": bool,
     "kind": one_of("tube", "dlr", "tram", "cable-car", "river-bus"), "destination": str, "via": Opt(str),
     "stop": str, "stop_name": Opt(str), "platform": Opt(str), "bound": Opt(str), "where": Opt(str),
     "scheduled": hhmm, "scheduled_at": at, "expected": hhmm, "expected_at": at, "status": one_of("on_time"),
@@ -6073,3 +6073,26 @@ def test_only_one_tab_fires_a_shared_reminder(locks):
     assert found["notifications"] == ["Time to leave"]
     if locks:
         assert found["requests"] > 0
+
+
+@needs_node
+def test_lost_london_prediction_warns_once_only_after_a_successful_refresh():
+    found = run_js("""
+        import { h } from "./dom.js";
+        import { tickAlerts, toggle } from "./alerts.js";
+        const banner = h("div", { id: "alert-banner", role: "alert" });
+        document.body.append(banner);
+        const id = "0123456789abcdef";
+        const row = { id, anonymous_prediction: true, scheduled: "10:08", destination: "Epping",
+                      expected_at: new Date(Date.now() + 600000).toISOString() };
+        toggle(id, row, () => {});
+        const metro = { live: true, rows: [], status: { last_success: new Date().toISOString(), stale: true } };
+        tickAlerts(new Map(), metro);
+        const before = spoken(banner);
+        metro.status.stale = false;
+        tickAlerts(new Map(), metro);
+        tickAlerts(new Map(), metro);
+        console.log(JSON.stringify([before, spoken(banner)]));
+    """)
+    assert found[0] == ""
+    assert found[1].count("Tracking lost") == 1 and "Epping" in found[1]

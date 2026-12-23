@@ -264,7 +264,7 @@ Answers with `ETag: "v<version>"`, and 304 if `If-None-Match` matches. The versi
       {"text": "Bank: The lift to the Northern line is not working today.", "category": null, "severity": "normal", "kind": "station"}
     ],
     "rows": [{
-      "id": "0000000000000002", "line": "Northern line", "line_id": "northern", "kind": "tube",
+      "id": "0000000000000002", "anonymous_prediction": false, "line": "Northern line", "line_id": "northern", "kind": "tube",
       "destination": "Edgware", "via": "via Bank", "stop": "T", "stop_name": "Bank",
       "platform": "4", "bound": "Northbound", "where": "Between Borough and London Bridge",
       "scheduled": "07:06", "scheduled_at": "…", "expected": "07:06", "expected_at": "…",
@@ -274,6 +274,7 @@ Answers with `ETag: "v<version>"`, and 304 if `If-None-Match` matches. The versi
   }
   ```
 
+  - `anonymous_prediction` is true when TfL supplied no vehicle ID. The dashboard keeps the row ID between recent updates only if it can match the prediction uniquely in both directions. The stop, line, destination, direction and `via` must agree and the time must be within two minutes. A gap of more than 90 seconds starts fresh tracking.
   - `label` is `Underground`, `DLR`, `Trams`, `Cable car` or `River buses` for stops all of one kind, else `Metro`. `live` is true and `timetable` null: there is nothing to build.
   - `stops` as for Metrolink's, `name` from the bundled list of London's stops ("Bank DLR" for a DLR station).
   - Every row is live: TfL gives when it is expected and no booked time, so `scheduled` and `scheduled_at` are the expected time too, `status` is always `on_time`, and there is no history (`GET /api/history/<id>` doesn't know them). `line` is the line as said ("Central line", "DLR", "RB1"), `line_id` TfL's id for it, `kind` one of `tube`, `dlr`, `tram`, `cable-car` or `river-bus`. `via`, `platform`, `bound` ("Eastbound") and `where` (TfL's words for where it is now) can each be null.

@@ -18,7 +18,8 @@ const localOnly = new Set();
 function restore(id, value) {
   if (!validId(id)) return;
   if (obj(value) && num(value.expires) > Date.now()) {
-    alerts[id] = { expires: value.expires, fired: !!value.fired, cancelled: !!value.cancelled };
+    alerts[id] = { expires: value.expires, fired: !!value.fired, cancelled: !!value.cancelled,
+      prediction: str(value.prediction).slice(0, 200), lost: !!value.lost };
   } else {
     delete alerts[id];
   }
@@ -119,7 +120,8 @@ export function toggle(id, row, note = showNote) {
     return false;
   }
   const latest = Math.max(...["leave_at", "expected_at", "scheduled_at"].map((k) => parseAt(row[k]) ?? 0));
-  alerts[id] = { expires: Date.now() + Math.max(0, latest - now()) + 60 * 60_000, fired: false, cancelled: false };
+  alerts[id] = { expires: Date.now() + Math.max(0, latest - now()) + 60 * 60_000, fired: false, cancelled: false,
+    prediction: row.anonymous_prediction === true ? describe(row, "metro", false) : "" };
   save(id);
   if (canNotify() && Notification.permission === "default") {
     Notification.requestPermission().then(() => note(remindNote())).catch(() => {});
@@ -181,12 +183,21 @@ function fireOnce(id, flag, title, body) {
 }
 
 // Fires due alerts. rowsById maps id to { row, mode }.
-export function tickAlerts(rowsById) {
+export function tickAlerts(rowsById, metro) {
   const t = now();
   for (const [id, a] of Object.entries(alerts)) {
     const entry = rowsById.get(id);
     if (Date.now() > a.expires) { delete alerts[id]; save(id); continue; }
-    if (!entry) continue;
+    if (a.lost) continue;
+    if (!entry) {
+      // A failed poll or a board still loading says nothing about this train.
+      if (a.prediction && !a.fired && metro?.live && metro.status?.last_success && !metro.status.stale &&
+          Array.isArray(metro.rows) && !metro.rows.some((r) => r?.id === id)) {
+        fireOnce(id, "lost", "Tracking lost", "We can no longer identify " + a.prediction +
+          ". Check the latest departures and set a new reminder.");
+      }
+      continue;
+    }
     const { row, mode } = entry;
     if (row.status === "cancelled") {
       if (!a.cancelled) {

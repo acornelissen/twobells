@@ -80,3 +80,7 @@ Built about once a week, and again when your stops change. On a Pi the timetable
 The maps load their pictures from OpenStreetMap's tile server, `tile.openstreetmap.org`. Your browser asks, not Two Bells, and only when you open a map: a bus's map or the area map on the dashboard, or **Show the map** in the setup wizard. OpenStreetMap sees the squares of map on screen, so roughly where you are looking (in the wizard, around home), and the address you opened Two Bells at, such as `http://raspberrypi.local:8090/`, as its tile policy asks. Nothing else on the pages is loaded from outside.
 
 The dashboard links to bustimes.org (a bus's registration) and National Rail (Delay Repay). Nothing goes to them unless you follow the link.
+
+## Reminders in this browser
+
+Reminders stay in this browser. Tabs showing the same dashboard share them through local storage when available. Each entry keeps a departure ID, an expiry time and whether alerts have fired. For TfL departures without a vehicle ID, it also keeps the departure description so it can tell you which prediction it lost. The dashboard clears expired reminders while open or when you next open it.

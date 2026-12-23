@@ -66,12 +66,13 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from ..core.errors import KEY_REFUSED, public_problem, safe_message
-from ..core.model import Status, mark_platform_changes
+from ..core.model import Status, mark_platform_changes, row_id
 from ..core.places import tram_stop_names
 from ..sources import holidays as _holidays
 from ..sources.darwin import DetailsSource, DetailsUnavailable, ServiceDetails, ServiceGone, TrainBoard, TrainDetails
 from ..sources.disruptions import BusArea, RailArea, bus_disruptions, train_disruptions
 from ..sources.lastbus import LastBus
+from ..sources.tfl import Arrival
 from ..timetable.build import TimetableBusy
 from ..timetable.routesetup import DEFAULT_LIMITS, DocumentLimits
 from .area import area_view, timetable_changes
@@ -259,6 +260,32 @@ def _sentence(text: str) -> str:
     return text[:1].upper() + text[1:]
 
 
+def _track_predictions(before: list[Arrival], arrivals: list[Arrival], now: datetime) -> list[Arrival]:
+    """Keep an anonymous prediction only for a unique match in both directions.
+    Never transfer a reminder to the next service once the previous one is due."""
+    def nearby(a: Arrival, b: Arrival) -> bool:
+        return (not a.vehicle and not b.vehicle and a.stop == b.stop and a.line_id == b.line_id
+                and a.destination == b.destination and a.bound == b.bound and a.via == b.via
+                and abs(a.expected - b.expected) <= timedelta(minutes=2))
+
+    found = []
+    for i, arrival in enumerate(arrivals):
+        if arrival.vehicle:
+            found.append(arrival)
+            continue
+        matches = [old for old in before if nearby(old, arrival)]
+        identity = None
+        if len(matches) == 1:
+            old = matches[0]
+            if old.expected >= now and sum(nearby(old, other) for other in arrivals) == 1:
+                identity = old.prediction_id
+        if identity is None:
+            identity = row_id("prediction", f"{now.timestamp()}|{i}|{arrival.stop}|{arrival.line_id}|"
+                                            f"{arrival.destination}|{arrival.expected}")
+        found.append(replace(arrival, prediction_id=identity))
+    return found
+
+
 class _Paused(Exception):
     """A quiet window or shutdown started between two position requests."""
 
@@ -310,6 +337,7 @@ class Collector:
         self._trams_tried = not build_timetable  # has upkeep tried to build the tram timetable
         # London's, live from TfL: the predictions, and the lines' and stations' messages.
         self._live_trams, self._tfl_messages = _Feed(), _Feed()
+        self._tfl_lock = threading.Lock()  # times and notices publish the same section
         # How asking where the trains and the buses are is going, for the settings' Overview.
         self._train_positions, self._bus_positions = _Feed(), _Feed()
         # Where the first few trains are: their service details, asked for at
@@ -745,11 +773,17 @@ class Collector:
         try:
             arrivals = source.arrivals()
         except Exception as error:
-            self._live_trams.failed(error)
-            self._publish_live_trams()
+            with self._tfl_lock:
+                self._live_trams.failed(error)
+                self._publish_live_trams()
             raise
-        self._live_trams.worked(arrivals, self._clock())
-        self._publish_live_trams()
+        now = self._clock()
+        last = self._live_trams.last_success
+        recent = last is not None and 0 <= now.timestamp() - last.timestamp() <= 3 * TFL_SECONDS
+        tracked = _track_predictions(self._live_trams.data if recent else [], arrivals, now)
+        with self._tfl_lock:
+            self._live_trams.worked(tracked, now)
+            self._publish_live_trams()
 
     def poll_tfl_status(self) -> None:
         """The status of the lines at your London stops, and their lifts and escalators."""
@@ -759,11 +793,13 @@ class Collector:
         try:
             found = [*source.line_statuses(), *source.station_notes()]
         except Exception as error:
-            self._tfl_messages.failed(error)  # the last messages stay until TFL_STATUS_KEPT
-            self._publish_live_trams()
+            with self._tfl_lock:
+                self._tfl_messages.failed(error)  # the last messages stay until TFL_STATUS_KEPT
+                self._publish_live_trams()
             raise
-        self._tfl_messages.worked(found, self._clock())
-        self._publish_live_trams()
+        with self._tfl_lock:
+            self._tfl_messages.worked(found, self._clock())
+            self._publish_live_trams()
 
     def poll_weather(self) -> None:
         source = self._settings.weather

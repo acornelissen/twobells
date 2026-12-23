@@ -140,6 +140,7 @@ def sample_london(generated_at: str) -> dict:
         due = now + timedelta(seconds=seconds)
         walk = _LONDON_WALK[stop]
         rows.append({
+            "anonymous_prediction": False,
             "id": f"{0x100 + i:016x}", "line": line, "line_id": line_id, "kind": kind, "destination": destination,
             "via": via, "stop": stop, "stop_name": {"T": "Bank", "U": "Bank DLR"}[stop], "platform": platform,
             "bound": bound, "where": where, "scheduled": due.strftime("%H:%M"), "scheduled_at": due.isoformat(),

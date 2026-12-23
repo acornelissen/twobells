@@ -134,6 +134,7 @@ class Arrival:
     bound: str | None = None  # "Eastbound"
     where: str | None = None  # "Between Borough and London Bridge"
     vehicle: str | None = None
+    prediction_id: str | None = None  # assigned by the dashboard when TfL supplies no vehicle
 
     @property
     def line_words(self) -> str:

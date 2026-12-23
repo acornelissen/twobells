@@ -709,7 +709,8 @@ def tfl_row(arrival: Arrival, zone: tzinfo, walk: WalkTimes, names: Mapping[str,
     # The same train keeps its id as its prediction moves, where TfL names the train.
     when = arrival.vehicle or expected.strftime("%Y-%m-%dT%H:%M")
     return {
-        "id": row_id("tfl", f"{arrival.stop}|{arrival.line_id}|{arrival.destination}|{when}"),
+        "anonymous_prediction": not arrival.vehicle,
+        "id": arrival.prediction_id or row_id("tfl", f"{arrival.stop}|{arrival.line_id}|{arrival.destination}|{when}"),
         "line": arrival.line_words,
         "line_id": arrival.line_id,
         "kind": arrival.mode,

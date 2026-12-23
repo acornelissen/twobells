@@ -1426,3 +1426,32 @@ def test_late_positions_publish_only_the_latest_board(tmp_path):
         assert setup.collector.stop(timeout=3)
     assert seen[0] == "2" and set(seen[seen.index("8"):]) == {"8"}
     assert setup.details.asked == IDS[:3]
+
+
+def test_anonymous_london_predictions_only_follow_a_unique_match(tmp_path):
+    from tests.sources.test_tfl import good
+
+    times = [8]
+
+    def predictions(url, headers):
+        if "LUBNK" not in url:
+            return []
+        return [good(vehicleId=None, expectedArrival=f"2026-10-19T07:{minute:02}:00Z")[0] for minute in times]
+
+    collector, hub, clock = _london_collector(tmp_path, predictions)
+
+    def poll(*minutes):
+        times[:] = minutes
+        clock.now += timedelta(seconds=30)
+        collector.poll_live_trams()
+        return json.loads(hub.current()[1])["metro"]["rows"]
+
+    [first] = poll(8)
+    [later] = poll(9)
+    assert later["id"] == first["id"] and later["leave_at"] != first["leave_at"]
+    nearby = poll(8, 10)
+    assert first["id"] not in {r["id"] for r in nearby}
+    [single] = poll(9)
+    assert single["id"] not in {r["id"] for r in nearby}
+    [distant] = poll(19)
+    assert distant["id"] != single["id"]
