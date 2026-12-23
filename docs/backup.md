@@ -27,6 +27,8 @@ The rest (lock files, reset codes, a build's progress) needn't be kept. Only `se
 
 A backup holds your keys and the password's hash, so keep it where only you can read it. The commands below make it readable by you alone (0600).
 
+Use a new archive name each time, in a private directory. Restore only your own trusted archives. Never unpack one over an existing store. Files absent from the backup would survive, including keys and SQLite side files. Keep the previous store until you have checked the settings, keys and history on the restored install. If anything fails, stop and put the previous store back before restarting.
+
 Stop Two Bells before you back up or put back, so nothing writes to the store part way through. Put a backup back on the same release or a newer one: an older release may not read the history a newer one kept (see [Going back to an older release](configuration.md#going-back-to-an-older-release)).
 
 ## On a Pi
@@ -38,10 +40,8 @@ The store belongs to the services' user, `twobells`, with the folder 0750. `conf
 ```bash
 sudo systemctl stop twobells.timer twobells.service twobells-screen.service twobells-web.service \
   twobells-fetch.path twobells-fetch.service twobells-timetable.timer twobells-timetable.path \
-  twobells-timetable.service
-sudo tar -czf ~/twobells-backup.tar.gz -C / var/lib/twobells etc/twobells
-sudo chown "$USER": ~/twobells-backup.tar.gz
-chmod 600 ~/twobells-backup.tar.gz
+  twobells-timetable.service &&
+(umask 077; set -C; sudo tar -czf - -C / var/lib/twobells etc/twobells > ~/twobells-backup.tar.gz) &&
 sudo reboot
 ```
 
@@ -52,8 +52,18 @@ The restart starts every service that was on. Copy `twobells-backup.tar.gz` off 
 ```bash
 sudo systemctl stop twobells.timer twobells.service twobells-screen.service twobells-web.service \
   twobells-fetch.path twobells-fetch.service twobells-timetable.timer twobells-timetable.path \
-  twobells-timetable.service
-sudo tar -xzf ~/twobells-backup.tar.gz -C /
+  twobells-timetable.service &&
+store=$(sudo mktemp -d /var/lib/twobells-restore.XXXXXXXX) &&
+conf=$(sudo mktemp -d /etc/twobells-restore.XXXXXXXX) &&
+sudo tar -xzf ~/twobells-backup.tar.gz -C "$store" var/lib/twobells &&
+sudo tar -xzf ~/twobells-backup.tar.gz -C "$conf" etc/twobells &&
+sudo test -d "$store/var/lib/twobells" &&
+sudo test -d "$conf/etc/twobells" &&
+printf 'Keep these paths for rollback: %s %s\n' "$store" "$conf" &&
+sudo mv /var/lib/twobells "$store/previous" &&
+sudo mv "$store/var/lib/twobells" /var/lib/twobells &&
+sudo mv /etc/twobells "$conf/previous" &&
+sudo mv "$conf/etc/twobells" /etc/twobells &&
 sudo reboot
 ```
 
@@ -66,28 +76,33 @@ The store is the `twobells-data` volume, owned by the container's user, uid 1000
 **Back up**, in a folder of your own:
 
 ```bash
-IMAGE="$(docker inspect --format '{{.Config.Image}}' twobells)"
-docker stop twobells
-(umask 077; docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
-  --user 10001:10001 -v twobells-data:/data:ro --entrypoint tar "$IMAGE" -czf - -C /data . \
+IMAGE="$(docker inspect --format '{{.Config.Image}}' twobells)" &&
+volume="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' twobells)" &&
+test -n "$volume" &&
+docker stop twobells &&
+(umask 077; set -C; docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+  --user 10001:10001 -v "$volume:/data:ro" --entrypoint tar "$IMAGE" -czf - -C /data . \
   > twobells-backup.tar.gz)
 docker start twobells
 ```
 
 Keep your compose file, and `secrets.env` and `config.toml` if you have them, with it.
 
-**Put it back**, into a new volume or over the one there, with the container stopped (`docker stop twobells`) and `IMAGE` the image you run, the same release or a newer one:
+**Put it back** into a fresh volume. Use the same release or a newer one. Keep the old volume intact.
 
 ```bash
+IMAGE="$(docker inspect --format '{{.Config.Image}}' twobells)" &&
+docker stop twobells &&
+restored=$(docker volume create) &&
+printf 'New volume: %s\n' "$restored" &&
 docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
-  --user 10001:10001 -v twobells-data:/data --entrypoint tar IMAGE -xzf - -C /data \
+  --user 10001:10001 -v "$restored:/data" --entrypoint tar "$IMAGE" -xzf - -C /data \
   < twobells-backup.tar.gz
-docker start twobells
 ```
 
-A new volume takes the image's owner for `/data` by itself, so this works before the container has ever run; then start it as [Docker](docker.md) says for your platform. Compose may warn that it didn't create the volume: it uses it all the same.
+Only after a successful extraction, set the Compose volume under `volumes.data` to `external: true` and its `name` to the printed volume name. Recreate the container with `docker compose up -d` using your usual Compose file. To roll back, restore the original volume definition and recreate again. On a new host without a container, set `IMAGE` to the image you pulled and skip the inspect and stop commands.
 
-**A folder in place of the volume** (on Unraid, say): back up the folder itself, as root, so its owner, 10001, is kept: `tar -czf twobells-backup.tar.gz -C /mnt/user/appdata twobells`, then `chmod 600 twobells-backup.tar.gz`. Put it back with `tar -xzf twobells-backup.tar.gz -C /mnt/user/appdata`, as root, with the container stopped.
+**A folder in place of the volume** (on Unraid, say): back up the folder itself, as root, so its owner, 10001, is kept: `(umask 077; set -C; tar -czf - -C /mnt/user/appdata twobells > twobells-backup.tar.gz)`. With the container stopped, unpack as root into a fresh directory made by `mktemp -d /mnt/user/appdata/restore.XXXXXXXX`. Point the container's /data mapping at the extracted twobells folder. Keep the old mapping for rollback.
 
 ## On a desktop
 
@@ -105,7 +120,19 @@ On Linux:
 (umask 077; tar -czf ~/twobells-backup.tar.gz -C "${XDG_STATE_HOME:-$HOME/.local/state}" twobells)
 ```
 
-**Put it back** the same way, with `tar -xzf ~/twobells-backup.tar.gz -C` and the same folder. Keep any `config.toml` and `secrets.env` of your own with it, and the `--state-dir` folder in place of these if you use one.
+**Put it back** with Two Bells stopped. Set `parent="$HOME/Library/Application Support"` on a Mac or `parent="${XDG_STATE_HOME:-$HOME/.local/state}"` on Linux.
+
+```bash
+mkdir -p "$parent" &&
+stage=$(mktemp -d "$parent/restore.XXXXXXXX") &&
+tar -xzf ~/twobells-backup.tar.gz -C "$stage" &&
+test -d "$stage/twobells" &&
+printf 'Rollback directory: %s\n' "$stage" &&
+{ test ! -e "$parent/twobells" || mv "$parent/twobells" "$stage/previous"; } &&
+mv "$stage/twobells" "$parent/twobells"
+```
+
+Keep any `config.toml` and `secrets.env` of your own with it, and the `--state-dir` folder in place of these if you use one.
 
 Then start it again: `twobells serve`, or `launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/uk.twobells.serve.plist` on a Mac, or `systemctl --user start twobells.service` on Linux.
 
@@ -113,7 +140,7 @@ Then start it again: `twobells serve`, or `launchctl bootstrap "gui/$(id -u)" ~/
 
 The store is the same on every install, so the same files move from a desktop to a Pi, say, or from a Pi to Docker. Take only what can't be made again: `settings.toml`, `secrets.env`, `web.json` and every `history.sqlite3` file. Leave `sessions.json` and `form.key` behind: the new install has another address, so everyone signs in again anyway. The timetables are built again on the new install.
 
-Copy them into the new store with the new install stopped, owned by its user, with the modes in [What to keep](#what-to-keep). On a Pi, with the files in the current folder and the services stopped as above:
+Copy them into the new store with the new install stopped, owned by its user, with the modes in [What to keep](#what-to-keep). On a Pi, with the files in the current folder, the services stopped as above and an empty store directory (move the previous one aside first):
 
 ```bash
 sudo install -o twobells -g twobells -m 600 secrets.env web.json /var/lib/twobells/
