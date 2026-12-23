@@ -11,12 +11,13 @@ In the quiet windows (01:00-05:00 by default) nothing is fetched unless a
 browser has used the dashboard in the last ten minutes.
 
 With a Service Details key, each train poll also asks where the first few
-trains are (see _refresh_details); a refused key turns that off for a while.
+trains are (see _extras); a refused key turns that off for a while.
 With a filter station, a Service Details key and a history, each train
 poll also feeds the Delay Repay watch (repay.ArrivalWatch), which follows
 trains that have left until they reach the filter station; it asks Darwin
-only from the train poller, so never in a quiet window, and without all
-three there is no watch.
+on the same worker as the positions. Each board is recorded straight
+away. The worker takes the latest when free, skipping quiet windows.
+Without all three there is no watch.
 
 Disruptions (see sources/disruptions.py) are polled on their own threads: bus
 situations every 10 minutes, rail incidents every 30. Which are ours
@@ -32,7 +33,7 @@ on shows. The departures are always fetched, and the punctuality history
 records from them whatever the list says.
 
 Threads: each feed's state below is only touched by its own poller's
-thread, except the disruptions' (see _disruptions_lock) and the buses' when
+thread, except the trains (see _train_lock), the disruptions' (see _disruptions_lock) and the buses' when
 the timetable is set aside (see set_timetable_aside). The bus poller and the upkeep thread each have their own
 BodsBusSource (see DashboardSettings.bus_upkeep), as one remembers the
 timetable it last read; they share only the timetable file, which is
@@ -65,10 +66,10 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from ..core.errors import KEY_REFUSED, public_problem, safe_message
-from ..core.model import mark_platform_changes
+from ..core.model import Status, mark_platform_changes
 from ..core.places import tram_stop_names
 from ..sources import holidays as _holidays
-from ..sources.darwin import DetailsUnavailable, ServiceGone, TrainBoard, TrainDetails
+from ..sources.darwin import DetailsSource, DetailsUnavailable, ServiceDetails, ServiceGone, TrainBoard, TrainDetails
 from ..sources.disruptions import BusArea, RailArea, bus_disruptions, train_disruptions
 from ..sources.lastbus import LastBus
 from ..timetable.build import TimetableBusy
@@ -114,7 +115,8 @@ _MOST_DOUBLINGS = 32
 
 
 class Poller:
-    """Runs `job` every `interval` seconds on its own thread until stopped."""
+    """Run on a thread until stopped, every `interval` seconds or, with
+    `on_demand`, only when woken. Wakes coalesce while the job runs."""
 
     def __init__(
         self,
@@ -126,6 +128,7 @@ class Poller:
         random: Callable[[], float] = _random.random,
         max_backoff: float = MAX_BACKOFF,
         quiet_check: float = QUIET_CHECK,
+        on_demand: bool = False,
     ) -> None:
         self.name = name
         self._job = job
@@ -134,6 +137,7 @@ class Poller:
         self._random = random
         self._max_backoff = max_backoff
         self._quiet_check = quiet_check
+        self._on_demand = on_demand
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._thread: threading.Thread | None = None
@@ -156,10 +160,18 @@ class Poller:
         return delay * (1 - _JITTER + 2 * _JITTER * self._random())
 
     def run(self) -> None:
+        delay = None if self._on_demand else 0.0
         while not self._stop.is_set():
-            delay = self.step()
             self._wake.wait(delay)
             self._wake.clear()
+            if self._stop.is_set():
+                return
+            wait = self.step()
+            delay = None if self._on_demand else wait
+
+    @property
+    def stopping(self) -> bool:
+        return self._stop.is_set()
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self.run, name=f"dashboard-{self.name}", daemon=True)
@@ -247,6 +259,21 @@ def _sentence(text: str) -> str:
     return text[:1].upper() + text[1:]
 
 
+class _Paused(Exception):
+    """A quiet window or shutdown started between two position requests."""
+
+
+@dataclass
+class _PositionClient:
+    client: DetailsSource
+    allowed: Callable[[], bool]
+
+    def details(self, service_id: str) -> ServiceDetails:
+        if not self.allowed():
+            raise _Paused
+        return self.client.details(service_id)
+
+
 class Collector:
     """Fetches the feeds the settings name and publishes them to the hub."""
 
@@ -288,7 +315,12 @@ class Collector:
         # Where the first few trains are: their service details, asked for at
         # most once a minute each (sources.darwin.TrainDetails has the rules).
         details = self._settings.train_details
-        self._details = TrainDetails(details, monotonic) if details else None
+        # The worker alone touches TrainDetails. Both threads publish from
+        # the current board and a copy of known positions under this lock.
+        # Neither holds the lock across a network call.
+        self._train_lock = threading.Lock()
+        self._known: dict[str, ServiceDetails] = {}
+        self._details = TrainDetails(_PositionClient(details, self._allowed), monotonic) if details else None
         # When trains reached the filter station, for the Performance page's Delay Repay list.
         self._arrival_watch = None
         if (history is not None and settings.train is not None and filter_crs and settings.train_details
@@ -357,11 +389,10 @@ class Collector:
 
     def _publish_trains(self) -> None:
         settings = self._settings
-        details = self._details.known() if self._details is not None else {}
         part, lookups = trains_part(
             self._trains.data, self._trains.fetched, self._trains.status(), settings.train_crs,
             settings.train_filter, settings.walk, self._route_prefix, self._phrases,
-            details=details, now=self._clock(),
+            details=self._known, now=self._clock(),
             positions=self._train_positions.status() if settings.train_details is not None else None,
             platforms=self._usual_platform,
         )
@@ -482,26 +513,57 @@ class Collector:
         try:
             board = source.fetch_board()
         except Exception as error:
-            self._trains.failed(error)
-            self._publish_trains()
+            with self._train_lock:
+                self._trains.failed(error)
+                self._publish_trains()
             raise
         board = _with_platform_changes(self._trains.data, self._trains.fetched, board, now)
         self._observe("train", train_observations(board, now, self._route_prefix), now)
-        self._trains.worked(board, now)
-        self._publish_trains()
-        if self._settings.train_details is not None:
-            # After the board is out, so slow details never hold it up.
-            self._refresh_details(board)
+        with self._train_lock:
+            self._trains.worked(board, now)
+            self._known = self._on_board(board, self._known)
             self._publish_trains()
-        self._watch_arrivals(board, now)
-        self._note_stations(board)
+            self._note_stations(board)
+        if self._arrival_watch is not None:
+            try:
+                self._arrival_watch.observe(board, now)
+            except Exception as error:  # noqa: BLE001 - don't stop polling the board
+                log.warning("dashboard arrivals not saved: %s", safe_message(error))
+        worker = self._pollers.get("train-details")
+        if worker is None:
+            self._extras()  # a single call, without start()
+        else:
+            worker.wake()  # one event, however many boards came while busy
 
-    def _watch_arrivals(self, board: TrainBoard, now: datetime) -> None:
-        """Feed the Delay Repay watch; its trouble never holds up the departures."""
-        if self._arrival_watch is None:
+    @staticmethod
+    def _on_board(board: TrainBoard, known: dict[str, ServiceDetails]) -> dict[str, ServiceDetails]:
+        return {s.service_id: known[s.service_id] for s in board.services
+                if s.service_id in known and s.departure.status is not Status.CANCELLED}
+
+    def _allowed(self) -> bool:
+        worker = self._pollers.get("train-details")
+        return worker is None or not (worker.stopping or self.quiet())
+
+    def _extras(self) -> None:
+        """Take the latest board, never a queue of old polls. Network
+        lookups can span several train polls. Publish against the current
+        board only, keeping any failure reported by the main poller."""
+        with self._train_lock:
+            board = self._trains.data
+        if self._details is not None:
+            results = self._details.refresh(board.services)
+            if not self._allowed():
+                return
+            with self._train_lock:
+                self._record_positions(results)
+                current = self._trains.data
+                self._known = self._on_board(current, self._details.known())
+                self._publish_trains()
+                self._note_stations(current)
+        if self._arrival_watch is None or not self._allowed():
             return
         try:
-            errors = self._arrival_watch.poll(board, now)
+            errors = self._arrival_watch.follow(self._clock(), self._allowed, self._clock)
         except Exception as error:  # noqa: BLE001 - the departures matter more than the history
             log.warning("dashboard arrivals not saved: %s", safe_message(error))
             return
@@ -521,8 +583,7 @@ class Collector:
         if self._settings.train_filter:
             stations.setdefault(self._settings.train_filter, "")
         points = [p for s in board.services for p in s.calling_points]
-        known = self._details.known() if self._details is not None else {}
-        points += [p for found in known.values() for p in found.previous]
+        points += [p for found in self._known.values() for p in found.previous]
         for point in points:
             if point.crs:
                 stations[point.crs] = point.name
@@ -532,14 +593,14 @@ class Collector:
                 self._rail_area = found
                 self._publish_disruptions()
 
-    def _refresh_details(self, board: TrainBoard) -> None:
+    def _record_positions(self, results: list[tuple[str, Exception | None]]) -> None:
         """Service details for the first few trains (TrainDetails has the
         rules), with how asking went for the settings' Overview: a refused
         key turns details off for six hours; any other failure skips that
         train until the next poll, keeping what was known."""
-        if self._details is None:  # poll_trains only asks when there is a client
-            return
-        for _, error in self._details.refresh(board.services):
+        for _, error in results:
+            if isinstance(error, _Paused):
+                continue
             if error is None:
                 self._train_positions.worked(None, self._clock())
             elif isinstance(error, DetailsUnavailable):
@@ -832,6 +893,9 @@ class Collector:
 
     def start(self) -> None:
         self._pollers = self.pollers()
+        if "trains" in self._pollers and (self._details is not None or self._arrival_watch is not None):
+            self._pollers["train-details"] = Poller("train-details", self._extras, 0, quiet=self.quiet,
+                                                     on_demand=True)
         for poller in self._pollers.values():
             poller.start()
 

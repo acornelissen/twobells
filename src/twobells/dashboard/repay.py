@@ -10,7 +10,8 @@ asked, and the Performance page says why it is off.
 
 Each train poll (Collector.poll_trains, so inside the dashboard's own hours:
 never in a quiet window nobody is using it in) hands its board to
-ArrivalWatch.poll:
+ArrivalWatch.observe. The worker runs follow when free (poll does both for
+a single call):
   1. Each train on the board that calls at the filter station is recorded
      with its booked time there and Darwin's estimate (History.watch), from
      the rich board's calling point. That costs nothing extra.
@@ -33,6 +34,7 @@ are rough, and the train company's Delay Repay rules for them vary.
 
 from __future__ import annotations
 
+import threading
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -125,6 +127,10 @@ class ArrivalWatch:
         self._details = details
         self._monotonic = monotonic
         self._off_until: float | None = None
+        # Only the current board is shared with the train poller. The worker
+        # owns the rate limits below. No network calls under this lock.
+        self._lock = threading.Lock()
+        self._here: set[tuple[str, datetime]] | None = None
         # By Darwin service ID, of the trains being followed: when each was
         # last asked about (UTC), and those Darwin no longer knows.
         self._asked: dict[str, datetime] = {}
@@ -136,15 +142,30 @@ class ArrivalWatch:
         """Take in a train poll's board at `now` (aware, in the board's zone),
         and follow the trains that are due. The errors from following, which
         doesn't stop for them; anything the history raises is raised."""
-        rows = watched(board, now, self._prefix, self._station)
-        self._history.watch(rows, now)
-        here = {(row.route, row.leaves.astimezone(UTC)) for row in rows}
-        due = [train for train in self._history.following(now) if (train.route, train.leaves) not in here]
-        errors = self._follow(due, now) if due else []
+        self.observe(board, now)
+        return self.follow(now)
+
+    def observe(self, board: TrainBoard, now: datetime) -> None:
+        """Record every board even if the previous lookup is still running."""
+        with self._lock:
+            self._here = None  # a failed observation mustn't look like an empty board
+            rows = watched(board, now, self._prefix, self._station)
+            self._history.watch(rows, now)
+            self._here = {(row.route, row.leaves.astimezone(UTC)) for row in rows}
+
+    def follow(self, now: datetime, allowed: Callable[[], bool] = lambda: True,
+               clock: Callable[[], datetime] | None = None) -> list[Exception]:
+        """Follow trains missing from the latest board on one worker."""
+        with self._lock:
+            if self._here is None:
+                return []
+            due = [t for t in self._history.following(now) if (t.route, t.leaves) not in self._here]
+        errors = self._follow(due, clock or (lambda: now), allowed) if due else []
         self._history.settle(now)  # after asking: Darwin's time, not the estimate, where it has one
         return errors
 
-    def _follow(self, due: list[Following], now: datetime) -> list[Exception]:
+    def _follow(self, due: list[Following], clock: Callable[[], datetime],
+                allowed: Callable[[], bool]) -> list[Exception]:
         """Ask about each train due, for its journey, at most once every
         ASK_EVERY; a train Darwin no longer knows, or whose ask fails, is let
         go, to be settled from its estimate, and one Darwin no longer knows
@@ -155,11 +176,19 @@ class ArrivalWatch:
         if self._off_until is not None and self._monotonic() < self._off_until:
             return []
         asking = [(train, train.identity) for train in due
-                  if train.identity and train.identity not in self._gone and self._may_ask(train.identity, now)]
+                  if train.identity and train.identity not in self._gone and self._may_ask(train.identity, clock())]
         if not asking:
             return []
         errors: list[Exception] = []
         for train, identity in asking:
+            if not allowed():
+                break
+            with self._lock:
+                if self._here is None or (train.route, train.leaves) in self._here:
+                    continue
+            # Earlier requests may have taken a minute. Count from this
+            # request, otherwise a waiting board can ask again immediately.
+            now = clock()
             self._asked[identity] = now.astimezone(UTC)
             try:
                 found = self._details.details(identity)
@@ -182,7 +211,11 @@ class ArrivalWatch:
                 continue
             booked = train.booked.astimezone(now.tzinfo)  # its HH:MM are the board's
             report = _report(booked, now, point.expected, point.actual, point.cancelled)
-            self._history.report(train, report, now)
+            with self._lock:
+                # A later board may have shown this train again while Darwin
+                # was answering. Keep the newer observation in that case.
+                if self._here is not None and (train.route, train.leaves) not in self._here:
+                    self._history.report(train, report, now)
         return self._news(errors)
 
     def _may_ask(self, identity: str, now: datetime) -> bool:

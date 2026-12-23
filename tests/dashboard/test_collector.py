@@ -1327,3 +1327,102 @@ def test_without_a_rail_key_the_trains_say_why_and_nothing_polls_them(tmp_path):
     assert trains["rows"] == [] and trains["station"] == "GLO"
     assert trains["status"]["note"] == TRAINS_NEED_KEY and trains["status"]["error"] is None
     assert "trains" not in collector.pollers()
+
+
+@pytest.mark.parametrize("watch_only", [False, True])
+def test_a_blocked_lookup_never_holds_up_the_next_train_board(tmp_path, watch_only):
+    import threading
+
+    options = DashboardOptions(train_interval_seconds=0.02,
+                               show=frozenset({"performance"} if watch_only else {"where", "performance"}))
+    setup, history, collector = watching(tmp_path, options=options)
+    started, release, moved = threading.Event(), threading.Event(), threading.Event()
+    fetch, details = setup.trains.fetch_board, setup.details.details
+
+    def board():
+        if started.is_set():
+            setup.trains.payload["trainServices"][0]["platform"] = "9"
+            if not watch_only:
+                leave_first_train(setup)
+        return fetch()
+
+    def blocked(identity):
+        started.set()
+        release.wait(5)
+        return details(identity)
+
+    publish = setup.hub.publish
+    seen = []
+
+    def record(part, data, *args):
+        result = publish(part, data, *args)
+        if part == "trains":
+            seen.append(data["rows"][0]["platform"])
+            if seen[-1] == "9":
+                moved.set()
+        return result
+
+    if watch_only:
+        collector.poll_trains()
+        leave_first_train(setup)
+        setup.clock.now = TONIGHT.replace(minute=50)
+    setup.trains.fetch_board = board
+    setup.details.details = blocked
+    setup.hub.publish = record
+    collector.start()
+    try:
+        assert started.wait(2)
+        assert moved.wait(1), "the train board stalled behind an optional lookup"
+        assert collector.healthy()
+        # The first board may be gone by the time the worker catches up.
+        assert "22:25" in [t.scheduled for t in history.following(TONIGHT.replace(hour=23, minute=30))]
+        assert not collector.stop(timeout=0.05)
+    finally:
+        release.set()
+        assert collector.stop(timeout=3)
+        history.close()
+    assert set(seen[seen.index("9"):]) == {"9"}
+    assert not collector.healthy()
+
+
+def test_late_positions_publish_only_the_latest_board(tmp_path):
+    import threading
+
+    setup = Setup(tmp_path, now=TONIGHT, details=True, options=DashboardOptions(train_interval_seconds=0.02))
+    started, release, updated = threading.Event(), threading.Event(), threading.Event()
+    fetch, details = setup.trains.fetch_board, setup.details.details
+    publish = setup.hub.publish
+    seen = []
+
+    def board():
+        if started.is_set():
+            setup.trains.payload["trainServices"][0]["platform"] = "8"
+        return fetch()
+
+    def blocked(identity):
+        started.set()
+        release.wait(5)
+        return details(identity)
+
+    def record(part, data, *args):
+        result = publish(part, data, *args)
+        if part == "trains":
+            row = data["rows"][0]
+            seen.append(row["platform"])
+            if row["platform"] == "8":
+                release.set()
+            if row["position"]:
+                updated.set()
+        return result
+
+    setup.trains.fetch_board = board
+    setup.details.details = blocked
+    setup.hub.publish = record
+    setup.collector.start()
+    try:
+        assert updated.wait(2)
+    finally:
+        release.set()
+        assert setup.collector.stop(timeout=3)
+    assert seen[0] == "2" and set(seen[seen.index("8"):]) == {"8"}
+    assert setup.details.asked == IDS[:3]

@@ -328,3 +328,20 @@ def test_late_across_the_clocks_going_forward(history):
     details.manchester = {"st": "00:50", "et": "02:10", "at": "02:10"}
     watch.poll(glossop([FIRST, SECOND]), on(GOING_FORWARD, "02:11"))
     assert _listed(history, on(GOING_FORWARD, "09:00")) == [("2026-03-29", "00:50", "02:10", 20, 15)]
+
+
+def test_a_slow_report_does_not_replace_a_new_observation(history):
+    details = Details()
+    watch = _watch(history, details)
+    watch.observe(glossop(), at("22:20"))
+    watch.observe(glossop(without=[FIRST]), at("22:50"))
+    answer = details.details
+
+    def slow(identity):
+        watch.observe(glossop(et="23:09"), at("22:51"))
+        return answer(identity)
+
+    details.details = slow
+    watch.follow(at("22:50"))
+    first = next(t for t in history.following(at("23:15")) if t.identity == FIRST)
+    assert first.expected == at("23:09")
