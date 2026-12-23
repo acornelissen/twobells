@@ -60,11 +60,6 @@ def poll_policy(section: dict, holidays: frozenset[date]) -> PollPolicy | None:
         return None
 
 
-def switched_off(data: dict, name: str) -> bool:
-    """Whether the section says enabled = false; anything else, saving reports."""
-    return as_dict(data.get(name)).get("enabled") is False
-
-
 def positive(section: dict, key: str, default: int) -> int:
     value = section.get(key, default)
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else default

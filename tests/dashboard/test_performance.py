@@ -202,3 +202,10 @@ def test_delay_repay_says_why_it_is_off(history):
     assert (no_key["off"], no_key["station"], no_key["trains"]) == ("no_details_key", "MAN", [])
     nothing = _repay(history, station="SHF", trains=True, details=True)
     assert (nothing["off"], nothing["station_name"], nothing["trains"]) == (None, None, [])
+
+
+def test_routes_to_the_same_destination_name_their_origins(history):
+    _record(history, "train", MANCHESTER, FRIDAY)
+    _record(history, "train", "HAD>MAN|Manchester Piccadilly", FRIDAY)
+    routes = _figures(history).report()["trains"]["routes"]
+    assert {r["label"] for r in routes} == {"Manchester Piccadilly from GLO", "Manchester Piccadilly from HAD"}

@@ -16,6 +16,7 @@ is kept. A span with fewer than ENOUGH_DAYS days in it says so instead.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from typing import NamedTuple, Protocol
@@ -146,9 +147,13 @@ class Performance:
             for outcome in outcomes:
                 by_route.setdefault(outcome[0], []).append(outcome)
             busiest = sorted(by_route.items(), key=lambda item: (-len(item[1]), item[0]))[:MAX_ROUTES]
+            labels = Counter(route_parts(mode, route)[0] for route, _ in busiest)
             routes = []
             for route, found in busiest:
                 label, stop = route_parts(mode, route)
+                if mode == "train" and labels[label] > 1:
+                    origin = route.partition("|")[0].partition(">")[0].partition(" ")[0]
+                    label = f"{label} from {origin}"
                 routes.append({"label": label, "stop": stop, "periods": periods(found, today, late)})
             routes.sort(key=lambda row: (row["label"].casefold(), row["stop"] or ""))
             # All trains are trains: rail replacement buses and ferries have their own routes only.

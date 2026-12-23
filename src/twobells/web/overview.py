@@ -22,10 +22,11 @@ from datetime import date, datetime, timedelta, tzinfo
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ..core.errors import safe_message
+from ..core.errors import ConfigError, safe_message
 from ..core.places import tram_stop_names
 from ..core.polling import PollPolicy
-from ..settings import schema
+from ..settings import modes, schema
+from ..settings.config import board_modes
 from ..sources import tfl
 from ..sources.darwin import TRAINS_NEED_KEY
 from ..timetable import build as timetable
@@ -34,7 +35,7 @@ from . import places
 from .auth import origin_for
 from .icons import icon
 from .keystate import KeyState, pill
-from .status import SOURCES, as_dict, poll_policy, positive, switched_off, time_ago
+from .status import SOURCES, as_dict, poll_policy, positive, time_ago
 
 # A feed's state: its pill's look, icon and words.
 STATES = {
@@ -226,8 +227,12 @@ def board_feeds(data: dict, state: dict | None, now: datetime,
         holidays = frozenset()
     entries = as_dict(state.get("sources"))
     found = []
+    try:
+        shown = board_modes(data)
+    except ConfigError:
+        shown = modes.set_up(data)  # Keep the Overview readable while the settings need fixing.
     for name, section_name, heading, stale_default in SOURCES:
-        if (section_name not in data and name not in entries) or switched_off(data, section_name):
+        if name not in shown:
             continue
         section = as_dict(data.get(section_name))
         # No windows saved: the board checks at its defaults (BODS buses all day).
@@ -244,7 +249,7 @@ def board_feeds(data: dict, state: dict | None, now: datetime,
             continue
         found.append(_board_feed(heading, entry, policy, stale_after, now, meaning, extra, over))
     vehicles = as_dict(state.get("vehicles"))
-    if vehicles and not switched_off(data, "bus"):
+    if vehicles and "bus" in shown:
         # Saved only alongside fetched departures, so too old to judge "not updating" by.
         bus_policy = poll_policy(as_dict(data.get("bus")), holidays)
         found.append(_board_feed("Live bus positions", vehicles, bus_policy, None, now, MEANINGS["board_vehicles"]))

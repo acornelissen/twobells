@@ -607,3 +607,14 @@ def test_trains_waiting_for_the_rail_key_are_off_and_say_so_not_a_problem():
     [trains] = [f for f in feeds if f.name == "Trains"]
     assert (trains.state, trains.note, trains.error) == ("off", TRAINS_NEED_KEY, "")
 
+
+
+def test_board_health_ignores_dashboard_only_modes_and_old_vehicle_state():
+    data = {**DATA, "board": {"modes": ["train"]}}
+    state = {**STATE, "vehicles": {"last_success": "2026-10-08T08:00:30"}}
+    assert [f.name for f in overview.board_feeds(data, state, NOW)] == ["Trains", "Display"]
+
+
+def test_board_health_uses_the_modes_that_fit_on_the_display():
+    data = {**DATA, "metro": {"stops": {"A": "9400ZZLUBNK"}}}
+    assert [f.name for f in overview.board_feeds(data, STATE, NOW)] == ["Trains", "Buses", "Display"]
