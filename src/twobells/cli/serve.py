@@ -402,6 +402,7 @@ def _serve_with(args, store: Store, install: Install, runner, dash, problem: str
                 station=now.train_filter if trains and now is not None else None,
                 trains=trains,
                 details=now is not None and now.train_details is not None,
+                bus_stops=now.bus_stops if now is not None else {},
             )
 
         # The Performance page's days and times are the board's, as the history's

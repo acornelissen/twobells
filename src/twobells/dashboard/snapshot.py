@@ -432,9 +432,9 @@ def train_observations(board: TrainBoard, fetched: datetime, route_prefix: str) 
 
 
 def bus_route(live: LiveDeparture) -> str:
-    """The history's name for a regular bus, like "A|341|Hyde Bus Station"."""
+    """Use the physical stop. Setup can reassign a label to a different stop."""
     dep = live.departure
-    return f"{dep.stop or ''}|{dep.service}|{dep.destination}"
+    return f"atco:{live.journey.calls[live.call_index].atco}|{dep.service}|{dep.destination}"
 
 
 def _bearing(value: float | None) -> float | None:

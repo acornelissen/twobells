@@ -118,6 +118,17 @@ class Setup(NamedTuple):
     station: str | None = None
     trains: bool = False
     details: bool = False
+    bus_stops: Mapping[str, str] | None = None
+
+    def route_label(self, mode: str, route: str) -> tuple[str, str | None]:
+        label, stop = route_parts(mode, route)
+        if mode != "bus" or not stop:
+            return label, stop
+        if stop.startswith("atco:"):
+            code = stop.removeprefix("atco:")
+            return label, next((key for key, value in (self.bus_stops or {}).items() if value == code), code)
+        # A legacy label has no record of the physical stop it belonged to.
+        return label, f"{stop} (previous settings)" if self.bus_stops is not None else stop
 
 
 class Performance:
@@ -150,7 +161,7 @@ class Performance:
             labels = Counter(route_parts(mode, route)[0] for route, _ in busiest)
             routes = []
             for route, found in busiest:
-                label, stop = route_parts(mode, route)
+                label, stop = setup.route_label(mode, route)
                 if mode == "train" and labels[label] > 1:
                     origin = route.partition("|")[0].partition(">")[0].partition(" ")[0]
                     label = f"{label} from {origin}"
@@ -184,7 +195,8 @@ class Performance:
     def route(self, mode: str, route: str) -> dict:
         """One route's figures, for its departures' sheets."""
         today = self._now().date()
-        late = self._setup().late_minutes[mode]
-        label, stop = route_parts(mode, route)
+        setup = self._setup()
+        late = setup.late_minutes[mode]
+        label, stop = setup.route_label(mode, route)
         outcomes = self._source.outcomes(mode, self._since(today), route)
         return {"label": label, "stop": stop, "late_minutes": late, "periods": periods(outcomes, today, late)}

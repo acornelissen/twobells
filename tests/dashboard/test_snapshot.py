@@ -732,7 +732,7 @@ def test_a_live_late_bus():
     assert strip["where"] == "3 stops away"
     assert row["history"] == {"phrase": None, "no_show_phrase": None}
     history = lookups[row["id"]]["history"]
-    assert (history["mode"], history["route"], history["label"]) == ("bus", "A|341|Hadfield", "10:10 341 to Hadfield")
+    assert (history["mode"], history["route"], history["label"]) == ("bus", "atco:1000DGHS0900|341|Hadfield", "10:10 341 to Hadfield")
 
 
 def test_leave_at_follows_each_stop_s_walk():
@@ -885,12 +885,12 @@ def test_no_show_phrases_come_from_the_history():
 
     def no_shows(route, scheduled, day):
         asked.append((route, scheduled, day))
-        return "No tracker on 3 of the last 10 weekdays" if route == "B|237|Ashton" else None
+        return "No tracker on 3 of the last 10 weekdays" if route == "atco:1000DGHS3405|237|Ashton" else None
 
     part, lookups = extras_part(at(10, 14), no_shows)
     west_b = by(part["rows"], line="237", stop="B")
     assert west_b["history"]["no_show_phrase"] == "No tracker on 3 of the last 10 weekdays"
-    assert ("B|237|Ashton", "10:18", date(2026, 10, 9)) in asked
+    assert ("atco:1000DGHS3405|237|Ashton", "10:18", date(2026, 10, 9)) in asked
     assert by(part["rows"], line="341", stop="A")["history"]["no_show_phrase"] is None
 
 
@@ -915,11 +915,11 @@ def test_a_board_s_trains_arrive_at_their_last_stop_without_a_filter():
 def test_bus_observations_for_the_history():
     found = live(at(10, 14), [bus(*HALFWAY, at(10, 14))])
     seen = {(o.route, o.scheduled): o for o in bus_observations(BusBoard(found, schedule(), True, None), LONDON, at(10, 14))}
-    late = seen["A|341|Hadfield", "10:10"]
+    late = seen["atco:1000DGHS0900|341|Hadfield", "10:10"]
     assert (late.status, late.delay_min, late.live, late.departs_at, late.day) == (
         "late", 9, True, datetime(2026, 10, 9, 10, 19, tzinfo=LONDON), date(2026, 10, 9),
     )
-    timetabled = seen["B|237|Ashton", "10:18"]
+    timetabled = seen["atco:1000DGHS3405|237|Ashton", "10:18"]
     assert (timetabled.status, timetabled.delay_min, timetabled.live) == ("unknown", None, False)
 
 
@@ -933,10 +933,10 @@ def test_no_delay_is_recorded_for_a_bus_only_waiting_in():
                   origin=INTO_A.origin.atco, aimed=LEFT_JUNCTION)
     found = live(at(10, 30), [waiting], plan=plan)
     seen = {(o.route, o.scheduled): o for o in bus_observations(BusBoard(found, plan, True, None), LONDON, at(10, 30))}
-    west = seen["A|237|Ashton", "10:15"]
+    west = seen["atco:1000DGHS0900|237|Ashton", "10:15"]
     assert (west.status, west.delay_min, west.live) == ("late", None, True)
     # Nor at stop B, later on the same journey: the same bus, only waiting in.
-    later = seen["B|237|Ashton", "10:18"]
+    later = seen["atco:1000DGHS3405|237|Ashton", "10:18"]
     assert (later.status, later.delay_min, later.live) == ("late", None, True)
     assert later.departs_at == datetime(2026, 10, 9, 10, 33, tzinfo=LONDON)
     assert later.identity != west.identity
@@ -944,8 +944,8 @@ def test_no_delay_is_recorded_for_a_bus_only_waiting_in():
     coming = bus(*HALFWAY, at(10, 14), line="237", origin=INTO_A.origin.atco, aimed=LEFT_JUNCTION)
     found = live(at(10, 14), [coming], plan=plan)
     seen = {(o.route, o.scheduled): o for o in bus_observations(BusBoard(found, plan, True, None), LONDON, at(10, 14))}
-    assert seen["A|237|Ashton", "10:15"].delay_min == 6
-    assert seen["B|237|Ashton", "10:18"].delay_min == 6  # the same delay, once at each stop of yours
+    assert seen["atco:1000DGHS0900|237|Ashton", "10:15"].delay_min == 6
+    assert seen["atco:1000DGHS3405|237|Ashton", "10:18"].delay_min == 6  # the same delay, once at each stop of yours
 
 
 def test_a_bus_row_in_the_hour_that_comes_twice_is_the_pass_the_board_counted_it_from():
@@ -1361,7 +1361,7 @@ def test_inbound_only_journeys_are_not_counted_nor_observed():
     rows, placed = live_board(plan, at(10, 14), [bus(*HALFWAY, at(10, 14))], every_day, 10)
     assert placed  # its bus is placed, for the inbound line
     seen = bus_observations(BusBoard(rows, plan, True, None, placed), LONDON, at(10, 14))
-    assert {o.route for o in seen} == {"A|237|Ashton", "B|237|Ashton"}
+    assert {o.route for o in seen} == {"atco:1000DGHS0900|237|Ashton", "atco:1000DGHS3405|237|Ashton"}
 
 
 
@@ -1488,3 +1488,12 @@ def test_london_s_rows_are_live_at_their_expected_time_with_no_history():
     later = tfl.Arrival(**{**arrivals[0].__dict__, "expected": arrivals[0].expected + timedelta(minutes=2)})
     moved = tfl_part([later], {}, [], "Underground", {"T": "940GZZLUBNK"}, {}, WalkTimes(), LONDON)
     assert moved["rows"][0]["id"] == northern["id"]
+
+
+def test_bus_history_follows_the_stop_even_when_the_labels_change():
+    from twobells.dashboard.snapshot import bus_route
+
+    a, b = [row for row in live(at(10, 0)) if row.departure.service == "237"]
+    renamed = dataclasses.replace(a, departure=dataclasses.replace(a.departure, stop="B"))
+    assert bus_route(renamed) == bus_route(a)
+    assert bus_route(renamed) != bus_route(b)

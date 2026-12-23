@@ -209,3 +209,12 @@ def test_routes_to_the_same_destination_name_their_origins(history):
     _record(history, "train", "HAD>MAN|Manchester Piccadilly", FRIDAY)
     routes = _figures(history).report()["trains"]["routes"]
     assert {r["label"] for r in routes} == {"Manchester Piccadilly from GLO", "Manchester Piccadilly from HAD"}
+
+
+def test_bus_performance_never_attributes_old_label_history_to_a_new_stop(history):
+    _record(history, "bus", BUS, FRIDAY)
+    _record(history, "bus", "atco:1000DGHS0900|341|Hyde Bus Station", FRIDAY)
+    setup = Setup({"train": 3, "bus": 2}, bus_stops={"A": "1000DGHS0900"})
+    report = Performance(history, lambda: NOW, lambda: setup).report()["buses"]
+    assert {r["stop"] for r in report["routes"]} == {"A", "A (previous settings)"}
+    assert all(r["periods"][0]["counted"] == 1 for r in report["routes"])

@@ -153,7 +153,7 @@ class FakeHistory:
     def no_shows(self, mode, route, scheduled, day_type, n=10, *, holidays=frozenset()):
         if self.no_shows_error:
             raise self.no_shows_error
-        return (3, 10) if (mode, route) == ("bus", "A|237|Ashton") else (0, 10)
+        return (3, 10) if (mode, route) == ("bus", "atco:1000DGHS0900|237|Ashton") else (0, 10)
 
     usual = None  # every train's usual platform
 
@@ -597,7 +597,7 @@ def test_buses_are_published_and_observed(tmp_path):
     assert row["live"] and row["expected"] == "10:19" and row["leave_at"] == "2026-10-09T10:11:00+01:00"
     assert row["walk_min"] == 8
     mode, rows, _ = setup.history.observed[0]
-    assert mode == "bus" and {o.route for o in rows} >= {"A|341|Hadfield"}
+    assert mode == "bus" and {o.route for o in rows} >= {"atco:1000DGHS0900|341|Hadfield"}
     assert setup.history.late_minutes == 2
     lookup = setup.hub.lookup(row["id"])
     assert lookup["bus"]["vehicle"]["lat"] == HALFWAY[0]
