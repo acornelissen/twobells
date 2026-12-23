@@ -512,7 +512,10 @@ class SetupApi:
         local files only: the settings in force, the bundled station list
         and the timetable."""
         inputs.fields(payload)
-        data = self._settings()
+        try:
+            data = self._target.current()
+        except (OSError, ConfigError, ValueError, TypeError) as error:
+            raise SetupError("Could not read your saved settings") from error
         train, bus, weather = (inputs.table(data, name) for name in ("train", "bus", "weather"))
         names = {code: name for name, code, _, _ in self._stations()}
         out: dict = {"home": None, "station": None, "filter": None, "stops": [], "trams": []}
@@ -1015,6 +1018,8 @@ def _check_something_shows(only: str | None, station: Station | None, stops: Map
                            current: Mapping) -> None:
     """Invalid unless finish leaves something to show; with `only`, the part
     kept as saved (in `current`) counts."""
+    if only and inputs.saved_trams(inputs.table(current, "metro")):
+        return
     if only == "station" and station is None and not inputs.saved_stops(inputs.table(current, "bus")):
         raise Invalid("Pick a station: with no bus stops either, there is nothing to show", "station_crs")
     if only == "stops" and not stops and not inputs.saved_station(inputs.table(current, "train")):

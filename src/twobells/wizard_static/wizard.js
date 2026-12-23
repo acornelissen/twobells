@@ -189,10 +189,12 @@ async function begin() {
       state.askShow = false;
     }
     fill($("title"), state.title);
-    // Without today's choices, the steps start from nothing, as on a first run.
-    state.saved = readSaved(await call("saved").catch(() => ({})));
+    // A failed read must never look like an explicit choice to remove stops.
+    const saved = await call("saved");
+    if (!Array.isArray(saved.stops)) throw new Error("Could not read your saved settings.");
+    state.saved = readSaved(saved);
   } catch (error) {
-    note("loading", error.message);
+    note("loading", error.message + " Reload the page to try again.");
     return;
   }
   note("loading", "");

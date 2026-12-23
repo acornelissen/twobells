@@ -14,7 +14,7 @@ import {
 import { tickStrips } from "./strip.js";
 import { renderWeather } from "./weather.js";
 import { noteSnapshot } from "./live.js";
-import { isOn, tickAlerts } from "./alerts.js";
+import { isOn, tickAlerts, watchAlerts } from "./alerts.js";
 import { renderHero, setUpHero } from "./hero.js";
 import { openSheet, refreshSheet, setUpSheet } from "./sheet.js";
 import { setUpMap } from "./map.js";
@@ -188,6 +188,11 @@ const remindChanged = () => {
   tickAlerts(rowsById);
   redrawBoards();
 };
+if (!kiosk) watchAlerts(() => {
+  if (!snapshot) return;
+  redrawBoards();
+  refreshSheet(rowsById, sheetContext());
+});
 setUpSheet(remindChanged);
 setUpHero(remindChanged);
 setUpMap();

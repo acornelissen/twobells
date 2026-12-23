@@ -5926,3 +5926,150 @@ def test_rows_are_all_measured_before_any_is_hidden():
         console.log(JSON.stringify([log.slice(0, first).every((x) => x === "read"), log.slice(first).every((x) => x === "write")]));
     """)
     assert found == [True, True]
+
+
+@needs_node
+def test_a_late_snapshot_check_cannot_replace_a_newer_live_departure():
+    versions = run_js("""
+        import { connect } from "./api.js";
+        let check, reply;
+        const events = {};
+        globalThis.window = globalThis;
+        globalThis.EventSource = class { addEventListener(name, fn) { events[name] = fn; } };
+        document.addEventListener = () => {};
+        globalThis.setTimeout = (fn) => { check = fn; };
+        globalThis.fetch = () => new Promise((resolve) => { reply = resolve; });
+        const seen = [];
+        const data = (version) => JSON.stringify({ version, generated_at: new Date().toISOString() });
+        connect({ onSnapshot: (value) => seen.push(value.version), onState() {} });
+        events.open();
+        events.snapshot({ data: data(1) });
+        const pending = check();
+        events.snapshot({ data: data(3) });
+        reply(Response.json(JSON.parse(data(2))));
+        await pending;
+        console.log(JSON.stringify(seen));
+    """)
+    assert versions == [1, 3]
+
+
+@needs_node
+def test_tabs_keep_each_others_reminders_even_before_storage_events_arrive():
+    found = run_js("""
+        const saved = new Map();
+        globalThis.localStorage = {
+          getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v),
+          removeItem: (k) => saved.delete(k), key: (i) => [...saved.keys()][i], get length() { return saved.size; },
+        };
+        const first = await import("./alerts.js?first");
+        const second = await import("./alerts.js?second");
+        const a = "aaaaaaaaaaaaaaaa", b = "bbbbbbbbbbbbbbbb";
+        first.toggle(a, {}, () => {});
+        second.toggle(b, {}, () => {});
+        const both = await import("./alerts.js?both");
+        first.toggle(a, {}, () => {});
+        const after = await import("./alerts.js?after");
+        console.log(JSON.stringify([both.isOn(a), both.isOn(b), after.isOn(a), after.isOn(b)]));
+    """)
+    assert found == [True, True, False, True]
+
+
+@needs_node
+def test_old_reminders_survive_the_upgrade_and_other_tabs_changes_are_seen():
+    found = run_js("""
+        const a = "aaaaaaaaaaaaaaaa", b = "bbbbbbbbbbbbbbbb";
+        const saved = new Map([["dashboard.alerts", JSON.stringify({ [a]: { expires: Date.now() + 60_000 } })]]);
+        let notify;
+        globalThis.window = { addEventListener(type, fn) { if (type === "storage") notify = fn; } };
+        globalThis.localStorage = {
+          getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v),
+          removeItem: (k) => saved.delete(k), key: (i) => [...saved.keys()][i], get length() { return saved.size; },
+        };
+        const first = await import("./alerts.js?first");
+        const second = await import("./alerts.js?second");
+        let updates = 0;
+        first.watchAlerts(() => { updates++; });
+        const before = first.isOn(a);
+        second.toggle(b, {}, () => {});
+        notify({ key: [...saved.keys()].find((key) => key.endsWith(b)) });
+        const added = first.isOn(b);
+        const key = [...saved.keys()].find((key) => key.endsWith(a));
+        second.toggle(a, {}, () => {});
+        notify({ key });
+        console.log(JSON.stringify([before, added, first.isOn(a), updates]));
+    """)
+    assert found == [True, True, False, 2]
+
+
+@needs_node
+def test_a_reconnected_stream_can_restart_lower_and_supersedes_pending_polls():
+    found = run_js("""
+        import { connect } from "./api.js";
+        const timers = new Map(), streams = [], requests = [], seen = [], states = [];
+        document.addEventListener = () => {};
+        globalThis.window = globalThis;
+        globalThis.EventSource = class {
+          static CLOSED = 2;
+          readyState = 2;
+          constructor() { streams.push(this); }
+          addEventListener(name, fn) { this[name] = fn; }
+          close() {}
+        };
+        globalThis.setTimeout = (fn, ms) => { timers.set(ms, fn); return ms; };
+        globalThis.clearTimeout = (ms) => timers.delete(ms);
+        globalThis.fetch = () => new Promise((resolve, reject) => requests.push({ resolve, reject }));
+        const data = (version) => ({ version, generated_at: new Date().toISOString() });
+        connect({ onSnapshot: (value) => seen.push(value.version), onState: (s) => states.push(s) });
+        for (const version of [100, 20]) {
+          const stream = streams.at(-1);
+          stream.open();
+          stream.snapshot({ data: JSON.stringify(data(version)) });
+          stream.error();
+          timers.get(300000)();
+        }
+        streams.at(-1).open();
+        streams.at(-1).snapshot({ data: JSON.stringify(data(21)) });
+        requests[0].resolve(Response.json(data(101)));
+        await new Promise(setImmediate);
+        requests[1].reject(new Error("late"));
+        await new Promise(setImmediate);
+        console.log(JSON.stringify({seen, state: states.at(-1)}));
+    """)
+    assert found == {"seen": [100, 20, 21], "state": "live"}
+
+
+@needs_node
+@pytest.mark.parametrize("locks", [True, False])
+def test_only_one_tab_fires_a_shared_reminder(locks):
+    found = run_js("""
+        import { h } from "./dom.js";
+        const saved = new Map(), notifications = [], pending = [];
+        globalThis.localStorage = {
+          getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v),
+          removeItem: (k) => saved.delete(k), key: (i) => [...saved.keys()][i], get length() { return saved.size; },
+        };
+        if (LOCKS) navigator.locks = { request: (key, fn) => {
+          const turn = Promise.resolve().then(fn);
+          pending.push(turn);
+          return turn;
+        } };
+        globalThis.isSecureContext = true;
+        globalThis.Notification = class {
+          static permission = "granted";
+          constructor(title) { notifications.push(title); }
+        };
+        const banner = h("div", { id: "alert-banner", role: "alert" });
+        document.body.append(banner);
+        const first = await import("./alerts.js?first");
+        const row = { id: "0123456789abcdef", leave_at: new Date().toISOString(), scheduled: "07:12" };
+        first.toggle(row.id, row, () => {});
+        const second = await import("./alerts.js?second");
+        const rows = new Map([[row.id, { row, mode: "train" }]]);
+        first.tickAlerts(rows);
+        second.tickAlerts(rows);
+        await Promise.all(pending);
+        console.log(JSON.stringify({notifications, requests: pending.length}));
+    """.replace("LOCKS", json.dumps(locks)))
+    assert found["notifications"] == ["Time to leave"]
+    if locks:
+        assert found["requests"] > 0

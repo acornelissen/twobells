@@ -75,10 +75,11 @@ export async function enterWalk() {
   // A shortcut asks only about its own part.
   const station = state.only === "stops" ? null : state.station;
   const stops = state.only === "station" ? [] : state.chosen;
-  const trams = state.only ? [] : state.chosenTrams;
+  const trams = state.only || state.keepTrams ? [] : state.chosenTrams;
   const key = JSON.stringify([homeKey(), station && station.crs, stops.map((s) => s.atco), trams.map((t) => t.code)]);
   if (state.walkFor === key) return; // keep what was typed
   const typed = typedWalks();
+  state.walkFor = "";
   state.walk = [];
   if (station) state.walk.push({ key: station.crs, what: `${station.name} station` });
   for (const stop of stops) state.walk.push({ key: stop.atco, what: `stop ${stop.label}, ${stopName(stop)}` });
@@ -91,6 +92,9 @@ export async function enterWalk() {
   const asking = state.walk.filter((walk) => walk.source === "none").map((walk) => walk.key);
   fill($("walk-list"));
   if (asking.length && state.home) {
+    // Back and another Next can start a different lookup before this one returns.
+    const walks = state.walk;
+    $("walk-next").setAttribute("aria-disabled", "true");
     note("walk-status", "Working out the walks…");
     try {
       const data = await call("walk", {
@@ -99,6 +103,7 @@ export async function enterWalk() {
         stop_atcos: stops.map((s) => s.atco).filter((atco) => asking.includes(atco)),
         ...(trams.length ? { tram_codes: trams.map((t) => t.code).filter((code) => asking.includes(code)) } : {}),
       });
+      if (walks !== state.walk) return;
       const found = obj(data.walk) || {};
       for (const walk of state.walk) {
         const answer = asking.includes(walk.key) ? obj(found[walk.key]) : null;
@@ -114,6 +119,7 @@ export async function enterWalk() {
       note("walk-status", "");
       say("Walk times worked out. Check them below.");
     } catch (error) {
+      if (walks !== state.walk) return;
       note("walk-status", `${error.message} Type the walks in yourself.`);
       shout(error.message);
     }
@@ -122,9 +128,11 @@ export async function enterWalk() {
   }
   state.walkFor = key;
   drawWalk();
+  $("walk-next").removeAttribute("aria-disabled");
 }
 
 export function leaveWalk() {
+  if ($("walk-next").getAttribute("aria-disabled") === "true") return false;
   const minutes = {};
   for (const [i, walk] of state.walk.entries()) {
     const id = `walk-${i}`;
@@ -137,6 +145,9 @@ export function leaveWalk() {
     const value = Number(raw);
     if (!/^\d{1,2}$/.test(raw) || value > MAX_WALK) return refuse(id, `Enter whole minutes from 0 to ${MAX_WALK}, or leave it empty.`);
     minutes[walk.key] = value;
+  }
+  if (state.keepTrams) {
+    for (const tram of state.saved.trams) if (tram.walk !== null) minutes[tram.code] = tram.walk;
   }
   state.walkMinutes = minutes;
   // A shortcut skips the keys while the one it needs is set.

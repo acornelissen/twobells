@@ -1,7 +1,7 @@
 // The reminders set with "Remind me" in the departure sheet or the hero, and
 // the in-page alerts they fire.
 
-import { $, h, setText, store, str, num, obj } from "./dom.js";
+import { $, h, setText, store, str, num, obj, validId } from "./dom.js";
 import { now, parseAt } from "./time.js";
 import { trainNoun, tramNoun } from "./extras.js";
 
@@ -9,25 +9,66 @@ const KEY = "dashboard.alerts";
 const LEAD_MS = 60_000; // an alert fires when it is a minute to leaving time
 const LATE_MS = 5 * 60_000; // and not at all once leaving time is this far gone
 
-// { id: { expires, fired, cancelled } }, kept across reloads until it expires.
-let alerts = {};
+// One key per departure: tabs changing different reminders never overwrite
+// one another, even when their storage events have yet to arrive.
+const PREFIX = KEY + ".";
+const alerts = {};
+const localOnly = new Set();
 
-function save() { store.setJSON(KEY, alerts); }
+function restore(id, value) {
+  if (!validId(id)) return;
+  if (obj(value) && num(value.expires) > Date.now()) {
+    alerts[id] = { expires: value.expires, fired: !!value.fired, cancelled: !!value.cancelled };
+  } else {
+    delete alerts[id];
+  }
+}
+
+function save(id) {
+  try {
+    if (isOn(id)) localStorage.setItem(PREFIX + id, JSON.stringify(alerts[id]));
+    else localStorage.removeItem(PREFIX + id);
+    localOnly.delete(id);
+  } catch {
+    if (isOn(id)) localOnly.add(id);
+    else localOnly.delete(id);
+  }
+}
+
+export const isOn = (id) => Object.hasOwn(alerts, id);
 
 function load() {
-  const saved = store.getJSON(KEY, {});
-  alerts = {};
-  const t = Date.now();
-  for (const [id, a] of Object.entries(obj(saved) || {})) {
-    if (/^[0-9a-f]{16}$/.test(id) && obj(a) && num(a.expires) > t) {
-      alerts[id] = { expires: a.expires, fired: !!a.fired, cancelled: !!a.cancelled };
+  try {
+    // Move reminders saved by earlier releases before dropping the old key.
+    for (const [id, value] of Object.entries(obj(store.getJSON(KEY)) || {})) {
+      restore(id, value);
+      if (isOn(id) && localStorage.getItem(PREFIX + id) === null) {
+        localStorage.setItem(PREFIX + id, JSON.stringify(alerts[id]));
+      }
     }
-  }
-  save();
+    localStorage.removeItem(KEY);
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (!key?.startsWith(PREFIX)) continue;
+      const id = key.slice(PREFIX.length);
+      restore(id, store.getJSON(key));
+      if (validId(id) && !isOn(id)) localStorage.removeItem(key);
+    }
+  } catch { /* storage unavailable */ }
 }
 load();
 
-export const isOn = (id) => Object.hasOwn(alerts, id);
+export function watchAlerts(changed) {
+  window.addEventListener("storage", ({ key }) => {
+    if (key === null) {
+      for (const id of Object.keys(alerts)) delete alerts[id];
+    } else {
+      if (!key.startsWith(PREFIX)) return;
+      restore(key.slice(PREFIX.length), store.getJSON(key));
+    }
+    changed();
+  });
+}
 
 const notifySupported = () => "Notification" in globalThis;
 const canNotify = () => globalThis.isSecureContext === true && notifySupported();
@@ -74,12 +115,12 @@ export function describe(row, mode, where = true) {
 export function toggle(id, row, note = showNote) {
   if (isOn(id)) {
     delete alerts[id];
-    save();
+    save(id);
     return false;
   }
   const latest = Math.max(...["leave_at", "expected_at", "scheduled_at"].map((k) => parseAt(row[k]) ?? 0));
   alerts[id] = { expires: Date.now() + Math.max(0, latest - now()) + 60 * 60_000, fired: false, cancelled: false };
-  save();
+  save(id);
   if (canNotify() && Notification.permission === "default") {
     Notification.requestPermission().then(() => note(remindNote())).catch(() => {});
   } else {
@@ -115,30 +156,50 @@ function fire(id, title, body) {
   }
 }
 
+// Another tab may have fired or cleared this reminder before its storage
+// event reached us. Check and record the decision under one lock where
+// possible. On plain HTTP the same check is best effort.
+function fireOnce(id, flag, title, body) {
+  const claim = () => {
+    if (!isOn(id)) return;
+    if (!localOnly.has(id)) {
+      try { restore(id, JSON.parse(localStorage.getItem(PREFIX + id))); } catch { /* storage unavailable */ }
+    }
+    if (!isOn(id) || alerts[id][flag]) return;
+    alerts[id][flag] = true;
+    save(id);
+    fire(id, title, body);
+  };
+  try {
+    const locks = globalThis.navigator?.locks;
+    if (locks) {
+      locks.request(PREFIX + id, claim).catch(claim);
+      return;
+    }
+  } catch { /* locks unavailable */ }
+  claim();
+}
+
 // Fires due alerts. rowsById maps id to { row, mode }.
 export function tickAlerts(rowsById) {
   const t = now();
-  let changed = false;
   for (const [id, a] of Object.entries(alerts)) {
     const entry = rowsById.get(id);
-    if (Date.now() > a.expires) { delete alerts[id]; changed = true; continue; }
+    if (Date.now() > a.expires) { delete alerts[id]; save(id); continue; }
     if (!entry) continue;
     const { row, mode } = entry;
     if (row.status === "cancelled") {
       if (!a.cancelled) {
-        a.cancelled = true; changed = true;
         const what = describe(row, mode, false);
         const noun = mode === "bus" ? "bus" : mode === "metro" ? tramNoun(row) : trainNoun(row);
-        fire(id, `${noun[0].toUpperCase()}${noun.slice(1)} cancelled`, `${what[0].toUpperCase()}${what.slice(1)} is cancelled.`);
+        fireOnce(id, "cancelled", `${noun[0].toUpperCase()}${noun.slice(1)} cancelled`, `${what[0].toUpperCase()}${what.slice(1)} is cancelled.`);
       }
       continue;
     }
     const leave = parseAt(row.leave_at);
     if (leave === null || a.fired) continue;
     if (t >= leave - LEAD_MS && t <= leave + LATE_MS) {
-      a.fired = true; changed = true;
-      fire(id, "Time to leave", `Leave now for ${describe(row, mode)}.`);
+      fireOnce(id, "fired", "Time to leave", `Leave now for ${describe(row, mode)}.`);
     }
   }
-  if (changed) save();
 }

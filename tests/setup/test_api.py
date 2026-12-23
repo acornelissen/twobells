@@ -1616,3 +1616,18 @@ def test_only_the_steps_the_owner_sets_off_keep_the_session_alive(board):
     scripts = (ROOT / "src/twobells/wizard_static").glob("*.js")
     called = {name for script in scripts for name in re.findall(r'call\("([a-z]+)"', script.read_text())}
     assert called and called <= setupapi.OWNER_STEPS | BACKGROUND_STEPS
+
+
+def test_station_and_stop_shortcuts_can_leave_only_trams(board):
+    ok(board, "finish", {**TRAINS_ONLY, "trams": {"T": "9400ZZMAPIC"}})
+    ok(board, "finish", {"only": "station", "walk": {}})
+    ok(board, "finish", {"only": "stops", "stops": {}, "walk": {}})
+    saved = ok(board, "saved")
+    assert saved["station"] is None and not saved["stops"]
+    assert saved["trams"][0]["code"] == "9400ZZMAPIC"
+
+
+def test_unreadable_saved_settings_are_not_an_empty_install(board):
+    (board.state / "settings.toml").write_text("[bad")
+    status, body = board.handle("saved", {})
+    assert status == 422 and "settings" in body["error"]

@@ -229,7 +229,7 @@ async function leaveStops(button) {
   if (chosen.length > MAX_STOPS) return refuse("stops", `Pick at most ${MAX_STOPS} stops.`, $("stops-list").querySelector("input"));
   state.chosen = chosen;
   if (state.only) {
-    if (!chosen.length && !state.station) return refuseNoStops();
+    if (!chosen.length && !state.station && !state.saved.trams.length) return refuseNoStops();
     enterWalk(); // a shortcut leaves the trams as they are
     return true;
   }

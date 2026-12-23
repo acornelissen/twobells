@@ -44,6 +44,9 @@ export function connect({ onSnapshot, onState }) {
   let sseRetryTimer = 0;
   let state = null;
   let lastOk = 0;
+  // Supersede pending GETs on a new poll or stream event. Comparing version
+  // numbers alone would reject a restart after a clock correction.
+  let revision = 0;
 
   const setState = (next) => {
     if (next !== state) { state = next; onState(state); }
@@ -61,14 +64,18 @@ export function connect({ onSnapshot, onState }) {
   };
 
   async function poll() {
+    if (source) return;
+    const request = ++revision;
     clearTimeout(pollTimer);
     try {
       const headers = etag ? { "If-None-Match": etag } : {};
       const data = await getJSON("/api/snapshot", { headers });
+      if (request !== revision) return;
       if (data && data.notModified) lastOk = Date.now();
       else if (data) accept(data, false);
       setState(STATE.polling);
     } catch {
+      if (request !== revision) return;
       setState(STATE.offline);
     }
     if (!source) pollTimer = setTimeout(poll, POLL_MS);
@@ -86,12 +93,14 @@ export function connect({ onSnapshot, onState }) {
   function scheduleCheck() {
     clearTimeout(checkTimer);
     checkTimer = setTimeout(async () => {
-      if (!source) return;
+      const stream = source;
+      if (!stream) return;
+      const request = revision;
       try {
         const data = await getJSON("/api/snapshot", { headers: etag ? { "If-None-Match": etag } : {} });
-        if (data && !data.notModified) accept(data, false);
+        if (request === revision && data && !data.notModified) accept(data, false);
       } catch { /* the stream's own error handling covers this */ }
-      scheduleCheck();
+      if (stream === source) scheduleCheck();
     }, CHECK_MS);
   }
 
@@ -100,16 +109,27 @@ export function connect({ onSnapshot, onState }) {
     clearTimeout(pollTimer);
     clearTimeout(sseRetryTimer);
     if (source) source.close();
-    source = new EventSource("/api/events");
+    revision++;
+    const stream = new EventSource("/api/events");
+    source = stream;
     if (!lastOk) setState(STATE.connecting);
-    source.addEventListener("open", () => { setState(STATE.live); scheduleCheck(); });
-    source.addEventListener("snapshot", (event) => {
+    stream.addEventListener("open", () => {
+      if (source !== stream) return;
+      revision++;
+      setState(STATE.live);
+      scheduleCheck();
+    });
+    stream.addEventListener("snapshot", (event) => {
+      if (source !== stream) return;
+      revision++;
       let data = null;
       try { data = JSON.parse(event.data); } catch { return; }
       accept(data, true);
       setState(STATE.live);
     });
-    source.addEventListener("error", () => {
+    stream.addEventListener("error", () => {
+      if (source !== stream) return;
+      revision++;
       // CONNECTING means the browser retries by itself (after `retry`). CLOSED
       // means it gave up, as on a 503 when the server has too many streams.
       if (source && source.readyState === EventSource.CLOSED) startPolling();

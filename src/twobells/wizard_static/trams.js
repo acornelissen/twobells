@@ -33,6 +33,7 @@ const ticked = () => state.trams.filter((stop) => state.tramsTicked.has(stop.cod
 async function findTrams() {
   if (state.tramsFor === homeKey()) return;
   const kept = state.trams.filter((stop) => stop.found && state.tramsTicked.has(stop.code));
+  state.tramsFor = "";
   state.trams = [];
   if (state.home) {
     const data = await call("trams", { lat: state.home.lat, lon: state.home.lon });
@@ -139,11 +140,24 @@ function enterTrams() {
 // read, on to the walk times. With nothing picked yet (no station, no stops),
 // there must be tram stops to pick from: false, and why, if there are none.
 export async function afterStops(nothingYet) {
+  const from = state.step;
   state.askTrams = true;
   try {
     await findTrams();
+    if (state.step !== from) return true;
   } catch (error) {
-    // The list is bundled, so this is rare; the step is left out, and trams can be set up later.
+    if (state.step !== from) return true;
+    if (state.saved.trams.length) {
+      // A failed lookup does not mean the person chose to remove their stops.
+      state.keepTrams = true;
+      $("trams-hint").textContent = error.message + " Retry, or continue with your saved stops and walk times.";
+      $("trams-set").hidden = true;
+      $("trams-find").hidden = true;
+      $("trams-retry").hidden = false;
+      numberSteps();
+      go("trams");
+      return true;
+    }
     note("stops-status", `${error.message} Tram stops aren't offered.`);
     state.trams = [];
     state.askTrams = false;
@@ -155,6 +169,9 @@ export async function afterStops(nothingYet) {
     enterWalk();
     return true;
   }
+  state.keepTrams = false;
+  $("trams-retry").hidden = true;
+  $("trams-find").hidden = false;
   enterTrams();
   return true;
 }
@@ -162,6 +179,11 @@ export async function afterStops(nothingYet) {
 function leaveTrams() {
   setError("trams", "");
   setError("trams-query", "");
+  if (state.keepTrams) {
+    state.chosenTrams = state.saved.trams;
+    enterWalk();
+    return true;
+  }
   const chosen = ticked().map((stop, i) => ({
     label: LABELS[i], code: stop.code, name: stop.name, kind: stop.kind, place: `${stop.name}${NOUNS[stop.kind]}`,
   }));
@@ -182,6 +204,7 @@ function leaveTrams() {
 }
 
 export function setUpTrams() {
+  $("trams-retry").addEventListener("click", (event) => once(event.currentTarget, () => afterStops(false)));
   $("trams-find").addEventListener("submit", findByName);
   $("trams-next").addEventListener("click", leaveTrams);
 }

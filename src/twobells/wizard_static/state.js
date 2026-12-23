@@ -53,6 +53,7 @@ export const state = {
   askTrams: true,
   tramsTicked: new Set(),
   chosenTrams: [],
+  keepTrams: false, // keep saved stops and walks after a failed lookup
   walk: [], // [{key, what, minutes, source}]
   walkFor: "",
   walkMinutes: {}, // key -> minutes, when leaving the walk step

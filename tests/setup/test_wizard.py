@@ -2550,3 +2550,90 @@ def test_the_station_shortcut_sends_the_choice_and_the_stops_shortcut_never_does
         console.log(JSON.stringify(laterKeys()));
     """, "?step=stops", begin=keys_off)
     assert stops == []
+
+
+@needs_node
+def test_next_waits_for_the_walk_inputs():
+    found = run_wizard(TO_TRAMS + """
+        click("trams-next");
+        click("walk-next");
+        const before = shown();
+        await settle();
+        click("walk-next");
+        console.log(JSON.stringify([before, shown(), state.walkMinutes]));
+    """, station=FILTER_MAN, walk={"walk": {"GLO": {"minutes": 6, "source": "route"}}})
+    assert found == [["step-walk"], ["step-keys"], {"GLO": 6}]
+
+
+@needs_node
+@pytest.mark.parametrize("part", ["station", "stops"])
+def test_shortcuts_can_leave_just_the_saved_tram(part):
+    saved = {**SAVED_NOW, "stops": [], "filter": None, "station": SAVED_NOW["station"] if part == "station" else None,
+             "trams": [{"label": "T", "code": "9400ZZMAPIC", "name": "Piccadilly", "kind": "metrolink", "walk": 4}]}
+    found = run_wizard("""
+        if (state.only === "station") {
+          $("station-GLO").checked = false;
+          $("station-none").checked = true;
+        }
+        click(state.only + "-next");
+        await settle();
+        console.log(JSON.stringify(shown()));
+    """, "?step=" + part, saved=saved)
+    assert found == ["step-walk"]
+
+
+SAVED_TRAM = {**SAVED_NOW, "stops": [], "trams": [
+    {"label": "V", "code": "9400ZZMAPIC", "name": "Piccadilly", "kind": "metrolink", "walk": 4},
+]}
+
+
+@needs_node
+def test_failed_tram_lookup_keeps_the_saved_stop_label_and_walk_on_review_and_save():
+    found = run_wizard(TO_TRAMS + """
+        const step = shown();
+        if (state.step === "trams") click("trams-next");
+        await settle();
+        click("walk-next");
+        click("keys-next");
+        click("views-next");
+        const summary = $("summary").textContent;
+        click("save");
+        await settle();
+        console.log(JSON.stringify({step, summary, sent: asked("finish")[0]}));
+    """, saved=SAVED_TRAM, station=FILTER_MAN, trams=None)
+    assert found["sent"]["trams"] == {"V": "9400ZZMAPIC"}
+    assert found["sent"]["walk"]["9400ZZMAPIC"] == 4
+    assert "V: Piccadilly, 4 min walk" in found["summary"]
+    assert found["step"] == ["step-trams"]
+
+
+@needs_node
+def test_failed_tram_lookup_can_be_retried():
+    found = run_wizard(TO_TRAMS + """
+        answers.trams = {trams: []};
+        click("trams-retry");
+        await settle();
+        console.log(JSON.stringify([asked("trams").length, $("trams-retry").hidden,
+                                    $("trams-list").querySelector("input").checked]));
+    """, saved=SAVED_TRAM, station=FILTER_MAN, trams=None)
+    assert found == [2, True, True]
+
+
+@needs_node
+def test_losing_the_saved_response_does_not_start_a_blank_wizard():
+    found = run_wizard("""
+        console.log(JSON.stringify({ step: state.step, message: $("loading").textContent }));
+    """, saved=None)
+    assert not found["step"] and "Reload" in found["message"]
+
+
+@needs_node
+def test_back_during_a_tram_retry_stays_on_the_previous_step():
+    found = run_wizard(TO_TRAMS + """
+        answers.trams = {trams: []};
+        click("trams-retry");
+        window.history.back();
+        await settle();
+        console.log(JSON.stringify(shown()));
+    """, saved=SAVED_TRAM, station=FILTER_MAN, trams=None)
+    assert found == ["step-stops"]

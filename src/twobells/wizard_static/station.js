@@ -113,7 +113,7 @@ async function leaveStation(button) {
   if (choice === "other" && !CRS.test(code)) return refuse("station-code", "Type a 3-letter code, like GLO.");
   if (filter && !CRS.test(filter)) return refuse("filter", "Type a 3-letter code, like MAN, or leave it empty.");
   if (filter && choice === "none") return refuse("filter", "Pick a station first, or leave this empty.");
-  if (choice === "none" && state.only === "station" && !state.chosen.length) {
+  if (choice === "none" && state.only === "station" && !state.chosen.length && !state.saved.trams.length) {
     return refuse("station", `Pick a station: with no bus stops either, the ${state.noun} has nothing to show.`,
       $("station-none"));
   }
