@@ -2514,3 +2514,101 @@ def test_a_running_screen_gives_its_bus_source_nothing_from_the_state(scrolling)
              frame_seconds=SCROLL_FRAME_S if scrolling else None, wall=wall)
     assert buses.calls > 0 and buses.given == []
     assert state["sources"]["bus"]["big_box"] == TOO_BIG
+
+
+def test_station_reload_drops_old_rows_and_notices_even_when_the_new_fetch_fails(monkeypatch):
+    from twobells.board.app import run_loop
+    from twobells.board.config import settings_from
+    from twobells.sources.darwin import DarwinSource
+
+    def board(crs):
+        return settings_from({"train": {"crs": crs, "windows": ["Mon-Fri 06:45-09:00"]}},
+                             {"RDM_API_KEY": "test"}).board
+
+    def fetch(source):
+        if source is new_board.sources[0].source:
+            raise OSError("offline")
+        source.messages = ["Old station"]
+        return [train()]
+
+    monkeypatch.setattr(DarwinSource, "fetch", fetch)
+    new_board = board("MAN")
+    reloads = iter([None, new_board])
+    views = []
+    run_loop(board("GLO"), {}, FakeScreen(), lambda: THU_0700, 0, ticks=2, sleep=lambda s: None,
+             reload=lambda: next(reloads), on_tick=lambda now, result: views.append(result.view))
+    assert views[0].section("train").rows and views[0].notice == "Old station"
+    assert not views[1].section("train").rows and views[1].section("train").stale
+    assert views[1].notice is None
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_saved_bus_rows_must_match_the_stops_and_budget_survives(tmp_path, monkeypatch, legacy):
+    from twobells.board.config import settings_from
+    from twobells.sources.transportapi import TransportApiBusSource
+
+    def board(stop):
+        return settings_from({"bus": {"source": "transportapi", "stops": {"A": stop}, "daily_budget": 1,
+                                      "windows": ["Mon-Fri 06:45-09:00"]}},
+                             {"TAPI_APP_ID": "test", "TAPI_APP_KEY": "test"}).board
+
+    monkeypatch.setattr(TransportApiBusSource, "fetch", lambda self: [bus()])
+    state = {}
+    store = StateStore(tmp_path / "state.json")
+    display = FakeDisplay()
+    assert run_once(board("old"), state, display, THU_0700).view.section("bus").rows
+    if legacy:
+        state["sources"]["bus"].pop("identity", None)
+    store.save(state)
+    loaded = store.load()
+    result = run_once(board("old" if legacy else "new"), loaded, display, THU_0700 + timedelta(seconds=30))
+    assert not result.view.section("bus").rows and result.rendered
+    assert loaded["budgets"]["bus"]["used"] == 1
+
+
+def test_speaker_stays_quiet_when_the_train_feed_is_stale():
+    board = speaking_board()
+    source = board.sources[0].source
+    source.departures = [train("07:12")]
+
+    def times():
+        yield THU_0700
+        source.error = OSError("offline")
+        yield THU_0700 + timedelta(minutes=8)
+
+    from twobells.board.app import run_loop
+
+    speaker = FakeSpeaker()
+    moments = times()
+    run_loop(board, {}, FakeScreen(), lambda: next(moments), 0, ticks=2, speaker=speaker, sleep=lambda s: None)
+    assert speaker.ticks[-1][2] is True
+
+
+@pytest.mark.parametrize("look", ["plain", "sign"])
+def test_an_offscreen_row_change_does_not_refresh_epaper(look):
+    from twobells.board.themes import theme_named
+
+    trains, _, board, display, state = setup()
+    board = dataclasses.replace(board, theme=theme_named(look))
+    trains.departures = [train(f"07:{minute}") for minute in range(12, 18)]
+    run_once(board, state, display, THU_0700)
+    trains.departures[-1] = train("07:18")
+    assert not run_once(board, state, display, THU_0700 + timedelta(minutes=2)).rendered
+    trains.departures[0] = train("07:12", status=Status.CANCELLED)
+    assert run_once(board, state, display, THU_0700 + timedelta(minutes=4)).rendered
+
+
+def test_a_new_location_never_reuses_the_old_forecast(monkeypatch):
+    from twobells.board.config import settings_from
+    from twobells.sources.weather import OpenMeteoSource
+
+    def board(lat):
+        return settings_from({"train": {"crs": "GLO", "windows": ["Mon-Fri 06:45-09:00"]},
+                              "weather": {"lat": lat, "lon": -2}}, {}).board
+
+    weather = FakeWeather()
+    monkeypatch.setattr(OpenMeteoSource, "fetch", lambda self: weather.fetch())
+    state = {}
+    assert run_once(board(53), state, FakeScreen(), at("07:05")).view.rain
+    weather.error = OSError("offline")
+    assert run_once(board(54), state, FakeScreen(), at("07:06")).view.rain is None

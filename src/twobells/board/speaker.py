@@ -159,6 +159,8 @@ class Speaker:
     def tick(self, trains: Sequence[Departure], now: datetime, quiet: bool) -> list[str]:
         """Says what is due now of the board's departures; returns it. Never
         raises: a fault here mustn't stop the board."""
+        if quiet:
+            self.discard_waiting()
         try:
             forget(self._said, trains)
             texts = due(trains, now, self._said, quiet)
@@ -168,6 +170,18 @@ class Speaker:
         for text in texts:
             self.say(text)
         return texts
+
+    def discard_waiting(self, reset: bool = False) -> None:
+        """Let a line already being spoken finish. Forget past announcements
+        too when changing stations, as two stations can share a train."""
+        if reset:
+            self._said.clear()
+        while True:
+            try:
+                self._waiting.get_nowait()
+            except queue.Empty:
+                return
+            self._waiting.task_done()
 
     def say(self, text: str) -> None:
         """Queues `text` to be said, without waiting; dropped when too many wait."""

@@ -7,7 +7,7 @@ import json
 import logging
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Protocol, cast
@@ -90,6 +90,7 @@ class SourceConfig:
     # While the source says it is `falling_back` to a costlier one (the bus
     # timetable to TransportAPI), it is polled at this pace instead.
     fallback_policy: PollPolicy | None = None
+    identity: str | None = None  # configured sources only, set by board/config.py
 
     def current_policy(self) -> PollPolicy:
         if self.fallback_policy is not None and getattr(self.source, "falling_back", False):
@@ -131,6 +132,7 @@ class Weather:
     threshold: int = 50  # per cent chance of rain worth a warning
     # A forecast this old is no longer shown; it should be renewed every 30 minutes.
     max_age: timedelta = timedelta(hours=3)
+    identity: str | None = None
 
 
 # Without walk times, how far ahead the rain warning looks.
@@ -419,6 +421,9 @@ def _poll_weather(weather: Weather, state: dict, now: datetime) -> None:
     entry = state.get("weather")
     if not isinstance(entry, dict):
         entry = state["weather"] = {}
+    if weather.identity is not None and entry.get("identity") != weather.identity:
+        entry.clear()
+        entry["identity"] = weather.identity
     if not weather.policy.is_due(now, _saved_time(entry, "last_attempt")):
         return
     entry["last_attempt"] = to_iso(now)
@@ -578,7 +583,14 @@ def _render_key(shown: BoardView | RouteView | CodeView | SetupView | ClockView,
     or rotation has to reach e-paper even when the words have not changed."""
     # The display classes keep their rotation private; a public `rotate` wins if there is one.
     rotate = getattr(display, "rotate", getattr(display, "_rotate", 0))
-    parts = [shown.signature(), theme.name, str(theme.text_size), repr(display.panel), repr(display.palette), rotate]
+    if display.panel.epaper and isinstance(shown, BoardView):
+        # Compare only what fits, holding the update time constant. A change
+        # below the last visible row needn't put the panel through a refresh.
+        image = theme.render(replace(shown, updated="00:00"), display.palette, display.panel)
+        signature = hashlib.sha256(image.tobytes()).hexdigest()
+    else:
+        signature = shown.signature()
+    parts = [signature, theme.name, str(theme.text_size), repr(display.panel), repr(display.palette), rotate]
     return hashlib.sha256(json.dumps(parts, default=str).encode()).hexdigest()
 
 
@@ -610,7 +622,8 @@ def give_big_box(board: Board, state: dict) -> None:
     for config in board.sources:
         if hasattr(config.source, "big_box"):
             entry = state.get("sources", {}).get(config.source.name)
-            found = big_box_from_dict(entry.get(BIG_BOX)) if isinstance(entry, dict) else None
+            matches = isinstance(entry, dict) and entry.get("identity") == config.identity
+            found = big_box_from_dict(entry.get(BIG_BOX)) if matches else None
             cast(RemembersBigBox, config.source).big_box = found
 
 
@@ -626,6 +639,28 @@ def take_big_box(board: Board, state: dict) -> None:
             entry.pop(BIG_BOX, None)
 
 
+def _check_sources(board: Board, state: dict, started: Started | None) -> None:
+    """A mode can now be a different station, stop or filter. Invalidate
+    old entries before any fetch can save the state, keeping spent budgets.
+    Older versions saved no identity so their rows cannot be verified."""
+    for config in board.sources:
+        if config.identity is None:
+            continue
+        name = config.source.name
+        entries = state.setdefault("sources", {})
+        if entries.get(name, {}).get("identity") == config.identity:
+            continue
+        entries[name] = {"identity": config.identity}
+        state.get(MEMORY_ONLY, {}).pop(name, None)
+        if name == "bus":
+            state.pop("vehicles", None)
+        if started is not None:
+            started.fetched.discard(name)
+            started.tried.discard(name)
+        # Replace the wrong station even inside the e-paper redraw gap.
+        state.pop("last_render", None)
+
+
 def _make(board: Board, state: dict, display: Display, now: datetime, prime: bool,
           save: Callable[[dict], bool] | None = None,
           started: Started | None = None) -> tuple[RunResult, Frame | None, dict | None]:
@@ -636,6 +671,7 @@ def _make(board: Board, state: dict, display: Display, now: datetime, prime: boo
     draws on it, so it can run off the screen's thread (board/ahead.py)."""
     # A screen can redraw every second, so it gets a running clock and countdowns.
     live = not display.panel.epaper
+    _check_sources(board, state, started)
     fetched = set()
     for config in board.sources:
         before = state.get("sources", {}).get(config.source.name, {}).get("last_success")
@@ -850,19 +886,30 @@ def run_loop(
         # A screen starts blank: what the last run drew isn't on it, whatever
         # the state says. E-paper keeps its image, so it skips an unchanged one.
         state.pop("last_render", None)
+
+    def current_board() -> Board:
+        new = reload() if reload is not None else None
+        if new is None:
+            return board
+        if speaker is not None:
+            old_train = next((c.identity for c in board.sources if c.source.name == "train"), None)
+            new_train = next((c.identity for c in new.sources if c.source.name == "train"), None)
+            if old_train != new_train or "announce_speaker" in board.show - new.show:
+                speaker.discard_waiting(reset=True)
+        return new
+
     if frame_seconds and hasattr(display, "scroll") and round(tick_seconds / frame_seconds) >= 2:
 
         def make(now: datetime, first: bool) -> Tick:
             # On the worker's thread, which owns the board, the state, the store and the speaker until it stops.
             nonlocal board
             began = time.perf_counter()
-            if reload is not None:
-                board = reload() or board
+            board = current_board()
             result, frame, drawn = _make(board, state, display, now, first, saves.write, started)
             if drawn is not None:
                 state["last_render"] = drawn  # before it is shown: see below for a fault showing it
             if speaker is not None:
-                _announce(board, state, display, speaker, now)
+                _announce(board, state, display, speaker, now, result.view)
             saves.tick(state, now)
             return Tick(now, result, frame, time.perf_counter() - began)
 
@@ -883,8 +930,7 @@ def run_loop(
 
     count = 0
     while ticks is None or count < ticks:
-        if reload is not None:
-            board = reload() or board
+        board = current_board()
         now = clock()
         try:
             result = run_once(board, state, display, now, prime=prime and count == 0, save=saves.write,
@@ -894,7 +940,7 @@ def run_loop(
             saves.write(state)  # a card that can't be written mustn't hide the fault
             raise
         if speaker is not None:
-            _announce(board, state, display, speaker, now)
+            _announce(board, state, display, speaker, now, result.view)
         saves.tick(state, now)
         if on_tick is not None:
             on_tick(now, result)
@@ -914,10 +960,12 @@ def _quiet(board: Board, now: datetime) -> bool:
     return any(window.contains(now, holidays) for window in board.quiet)
 
 
-def _announce(board: Board, state: dict, display: Display, speaker: Speaker, now: datetime) -> None:
+def _announce(board: Board, state: dict, display: Display, speaker: Speaker, now: datetime,
+              view: BoardView) -> None:
     """Station announcements through a screen's speaker (board/speaker.py),
     while [board] show has them and the departures are up. Queued, never
     waited for, so the frame loop keeps its time."""
     if display.panel.epaper or board.setup is not None or "announce_speaker" not in board.show:
         return
-    speaker.tick(_departures(state, "train", now), now, _quiet(board, now))
+    quiet = _quiet(board, now) or "train" not in board.modes or view.section("train").stale
+    speaker.tick(_departures(state, "train", now), now, quiet)

@@ -251,3 +251,15 @@ def test_renders_straight_onto_the_panel():
     view = BoardView("GLO > MAN", (Section("Trains", (), "No trains", True), Section("Buses", (), "No buses", mode="bus")), "07:03")
     for theme in THEMES.values():
         display.show(theme.render(view, display.palette, display.panel))
+
+
+def test_persistent_spi_failure_still_cuts_power_and_closes_bus():
+    class BrokenBus(FakeBus):
+        def command(self, value):
+            raise OSError("SPI failed")
+
+    bus = BrokenBus()
+    with pytest.raises(OSError, match="SPI failed"):
+        WaveshareDisplay(controller=lambda: controller(bus)).show(image())
+    assert bus.ops[-1] == ("power", False)
+    assert bus.closed

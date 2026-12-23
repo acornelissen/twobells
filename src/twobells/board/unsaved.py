@@ -65,7 +65,7 @@ class KeptRender(RunFile):
 
 # What a run changes in a source's entry, each kept as the state saves it.
 _ENTRY_KEYS = frozenset({"departures", "last_attempt", "last_success", "last_error", "messages", "note", NOT_UPDATING,
-                         BIG_BOX})
+                         BIG_BOX, "identity"})
 _MOST_DEPARTURES = 32  # a section shows 6 at most
 _MOST_MESSAGES = 16
 _MOST_CHARS = 2000  # a notice; an error or a note is shorter (core/errors.py)
@@ -96,6 +96,7 @@ def _messages(value: object) -> bool:
 
 
 _CHECKS = {
+    "identity": lambda value: isinstance(value, str) and bool(_SIGNATURE.fullmatch(value)),
     "departures": _departures,
     "last_attempt": is_time,
     "last_success": is_time,
@@ -117,7 +118,7 @@ def _entry(entry: object) -> bool:
 # the sources' entries under its own name, which no source has: the state
 # has it beside "sources", not in them.
 WEATHER = "weather"
-_WEATHER_KEYS = frozenset({"hours", "last_attempt", "last_success"})
+_WEATHER_KEYS = frozenset({"hours", "last_attempt", "last_success", "identity"})
 _HOUR_KEYS = frozenset({"start", "probability", "precipitation"})
 _MOST_HOURS = 72  # sources/weather.py's parse_forecast reads no more
 
@@ -139,7 +140,7 @@ def _hours(value: object) -> bool:
     return isinstance(value, list) and len(value) <= _MOST_HOURS and all(_hour(item) for item in value)
 
 
-_WEATHER_CHECKS = {"hours": _hours, "last_attempt": is_time, "last_success": is_time}
+_WEATHER_CHECKS = {"identity": _CHECKS["identity"], "hours": _hours, "last_attempt": is_time, "last_success": is_time}
 
 
 def _weather(entry: object) -> bool:

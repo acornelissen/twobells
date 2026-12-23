@@ -200,14 +200,20 @@ class Controller:
         self._wait()
 
     def sleep(self) -> None:
-        self._bus.select(True, True)
-        self._send(_POWER_OFF, (0x00,))
-        self._sleep(0.1)
-        self._send(_DEEP_SLEEP, (0xA5,))
-        self._bus.select(False, False)
-        self._sleep(2)
-        self._bus.power(False)
-        self._bus.close()
+        # The same SPI fault that stopped the refresh can stop the sleep
+        # commands. Still cut power and release the bus.
+        try:
+            self._bus.select(True, True)
+            self._send(_POWER_OFF, (0x00,))
+            self._sleep(0.1)
+            self._send(_DEEP_SLEEP, (0xA5,))
+            self._bus.select(False, False)
+            self._sleep(2)
+        finally:
+            try:
+                self._bus.power(False)
+            finally:
+                self._bus.close()
 
 
 class WaveshareDisplay:

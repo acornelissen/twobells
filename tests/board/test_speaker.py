@@ -263,3 +263,23 @@ def test_a_tick_says_each_announcement_once_and_nothing_when_quiet():
     speaker.tick([train("07:04")], NOW + timedelta(seconds=1), quiet=False)
     speaker.wait()
     assert [options["input"] for _, options in run.calls] == [NEXT_0704]
+
+
+def test_quiet_hours_discard_announcements_still_waiting():
+    started, release = threading.Event(), threading.Event()
+    heard = []
+
+    def slow(args, **options):
+        heard.append(options["input"])
+        started.set()
+        release.wait(5)
+        return subprocess.CompletedProcess(args, 0)
+
+    speaker = Speaker(slow)
+    speaker.say("Speaking")
+    assert started.wait(5)
+    speaker.say("Waiting")
+    speaker.tick([], NOW, quiet=True)
+    release.set()
+    speaker.wait()
+    assert heard == ["Speaking"]

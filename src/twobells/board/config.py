@@ -8,9 +8,11 @@ settings and the sources it builds.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -333,7 +335,9 @@ def _weather(data: dict, sources: list[SourceConfig], timezone: str) -> Weather 
     if isinstance(threshold, bool) or not isinstance(threshold, int) or not 1 <= threshold <= 100:
         raise ConfigError(f"[weather] threshold_percent must be a whole number from 1 to 100, not {threshold!r}")
     windows = tuple(window for config in sources for window in config.policy.windows)
-    return Weather(OpenMeteoSource(lat, lon, timezone), PollPolicy(windows, timedelta(minutes=30)), threshold)
+    identity = hashlib.sha256(json.dumps([lat, lon, timezone]).encode()).hexdigest()
+    return Weather(OpenMeteoSource(lat, lon, timezone), PollPolicy(windows, timedelta(minutes=30)), threshold,
+                   identity=identity)
 
 
 def walk_times(data: dict) -> WalkTimes:
@@ -412,6 +416,16 @@ def load_config(
     return settings_from(data, env, only, holidays)
 
 
+def _identity(config: SourceConfig, data: dict, timezone: str) -> str:
+    """The query behind the cached rows. Exclude keys, polling schedules
+    and presentation settings so editing those never spends a fetch."""
+    section = data[config.source.name]
+    fields = ("crs", "filter_crs", "stops", "directions", "operators", "routes", "base_url", "rows")
+    query = {key: section[key] for key in fields if key in section}
+    parts = [type(config.source).__name__, timezone, query]
+    return hashlib.sha256(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()
+
+
 def settings_from(
     data: dict, env: Mapping[str, str], only: set[str] | None = None, holidays: frozenset[date] = frozenset(),
     modes: Sequence[str] | None = None,
@@ -467,6 +481,7 @@ def settings_from(
         # Bus positions are only drawn on a screen; e-paper never asks for them.
         if not DISPLAY_PANELS[display].epaper:
             tracker = _tracker(data["bus"], env, bus.policy)
+    sources = [replace(c, identity=_identity(c, data, timezone)) for c in sources]
     # Nor where each train and bus is; nor does a probe of one source.
     positions = None
     if sources and only is None and not DISPLAY_PANELS[display].epaper:

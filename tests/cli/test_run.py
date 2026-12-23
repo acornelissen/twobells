@@ -523,13 +523,15 @@ def test_after_a_boot_in_a_closed_window_a_panel_that_fails_every_run_still_trie
 
 def test_a_rollback_reads_the_state_as_ever_whatever_the_runtime_folder_holds(timer):
     # A release that knows none of these files reads only state.json, and
-    # last-render.json as it wrote it; neither has anything new in it.
+    # last-render.json as it wrote it. The only new field in the source
+    # entry is the query identity, which older readers ignore.
     failing_into_the_close_on_a_full_card(timer)
     timer.run(at("09:31"))
     timer.full = False
     timer.run(at("09:32"))
     saved = json.loads(timer.state.read_text())
     assert set(saved) == {"sources", "last_render"}
+    assert len(saved["sources"]["train"].pop("identity")) == 64
     assert set(saved["sources"]["train"]) <= {"departures", "last_attempt", "last_success", "last_error",
                                               "not_updating", "messages"}
     record = json.loads((timer.folder / "since-boot.json").read_text())
