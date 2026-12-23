@@ -61,9 +61,8 @@ MAX_PREDICTIONS = 200  # read from one answer, at most
 TEXT_LIMIT = 80  # a destination, a line's name, where a train is
 MESSAGE_LIMIT = 300
 MAX_MESSAGES = 3
-# A prediction further off than this, or this far gone, is a mistake.
+# A prediction further off than this is a mistake.
 HORIZON = timedelta(hours=3)
-GONE = timedelta(minutes=2)
 # Two predictions for one train: the same line and destination, this close
 # (a DLR train is listed at both the platforms it opens on).
 SAME_TRAIN = timedelta(seconds=60)
@@ -150,7 +149,9 @@ def _arrival(item, label: str, code: str, now: datetime) -> Arrival | None:
     if not isinstance(item, dict):
         return None
     mode, line_id = item.get("modeName"), item.get("lineId")
-    if mode not in MODES or not isinstance(line_id, str) or not LINE_ID.fullmatch(line_id):
+    if not isinstance(mode, str) or mode not in MODES:
+        return None
+    if not isinstance(line_id, str) or not LINE_ID.fullmatch(line_id):
         return None
     if item.get("naptanId") not in (None, code) or item.get("destinationNaptanId") == code:
         return None  # another stop's, or it terminates here
@@ -158,7 +159,9 @@ def _arrival(item, label: str, code: str, now: datetime) -> Arrival | None:
     seconds = item.get("timeToStation")
     if expected is None and isinstance(seconds, int) and not isinstance(seconds, bool) and 0 <= seconds <= 10_800:
         expected = now + timedelta(seconds=seconds)
-    if expected is None or not now - GONE <= expected <= now + HORIZON:
+    # The board keeps a departure through its minute. Drop earlier ones
+    # before matching duplicates and taking the requested number of rows.
+    if expected is None or not now.replace(second=0, microsecond=0) <= expected <= now + HORIZON:
         return None
     towards = _text(item.get("towards"))
     destination = _SUFFIX.sub("", _text(item.get("destinationName")))
@@ -229,7 +232,10 @@ def parse_statuses(data, lines: Sequence[str]) -> list[Message]:
         raise ValueError("TfL's line statuses aren't a list")
     found: dict[str, list[Message]] = {}
     for line in data[:50]:
-        if not isinstance(line, dict) or line.get("id") not in lines or line.get("modeName") not in MODES:
+        if not isinstance(line, dict) or line.get("id") not in lines:
+            continue
+        mode = line.get("modeName")
+        if not isinstance(mode, str) or mode not in MODES:
             continue
         name = _text(line.get("name"), 40) or str(line["id"])
         statuses = line.get("lineStatuses")

@@ -490,6 +490,8 @@ def live_board(
                 if inbound is not None and inbound.is_in and local_now > starts + INBOUND_WINDOW:
                     inbound = None  # still in long after its time: laid over or out of service
             for k, call in enumerate(journey.calls[:-1]):  # the last call is where it terminates
+                if call.atco not in labels or k in journey.non_boarding:
+                    continue
                 leaves = midnight + timedelta(minutes=call.minute)
                 if progress is not None and progress.at > k + PASSED_MARGIN:
                     continue  # the bus has been past this stop

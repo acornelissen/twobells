@@ -190,3 +190,23 @@ def test_the_lines_asked_about_are_those_at_the_stops_each_once():
                    lines={"940GZZLUBNK": ("central", "northern"), "940GZZLUWLO": ("northern", "jubilee")})
     assert found.lines == ["central", "northern", "jubilee"]
     assert tfl.TflSource({"T": "930GWMR"}, ZONE, http_get=Http({})).line_statuses() == []  # none known: none asked
+
+
+def test_expired_predictions_do_not_fill_the_board():
+    data = [good(expectedArrival=(NOW + timedelta(minutes=m)).isoformat(), vehicleId=str(m))[0]
+            for m in (-2, -1, 0, 1, 3)]
+    board = source(http=lambda *_: data, stops={"T": STOPS["T"]}, lines={}, rows=3)
+    assert [d.scheduled for d in board.fetch()] == ["08:00", "08:01", "08:03"]
+
+
+def test_bad_mode_does_not_hide_other_arrivals():
+    data = good(modeName=[]) + good()
+    assert [a.destination for a in tfl.parse_arrivals(data, "T", STOPS["T"], NOW)] == ["Epping"]
+
+
+def test_bad_mode_does_not_hide_other_statuses():
+    data = answer("tfl_line_status_synthetic.json")
+    valid = tfl.parse_statuses(data, LINES[STOPS["T"]])
+    assert valid
+    data.insert(0, {"id": "central", "modeName": {}})
+    assert tfl.parse_statuses(data, LINES[STOPS["T"]]) == valid

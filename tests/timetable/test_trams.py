@@ -319,3 +319,12 @@ def test_a_file_of_too_many_parts_is_refused_before_they_are_read(tmp_path):
 def test_a_file_with_parts_beside_gtfs_s_own_is_read(tmp_path):
     parts = {**PARTS, **{f"extra{i}.txt": "a\n" for i in range(trams.MAX_PARTS - len(PARTS))}}
     assert trams.refresh(tmp_path, STOPS, NOW, fetch=_fetch(gtfs(parts), [])) is not None
+
+
+def test_next_day_s_early_tram_is_visible_before_midnight():
+    parts = dict(PARTS)
+    parts["stop_times.txt"] = parts["stop_times.txt"].replace("09:00:00", "00:05:00")
+    timetable = read(parts)
+    late = datetime(2026, 10, 19, 23, 55)
+    assert [at.strftime("%a %H:%M") for at, _ in timetable.leaving(late, 10)] == ["Tue 00:05", "Tue 00:10"]
+    assert all(at.hour != 0 or at.minute != 5 for at, _ in timetable.leaving(NOW, 10))

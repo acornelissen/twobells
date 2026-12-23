@@ -92,9 +92,9 @@ def day_groups(
         if journey.inbound_only or not heading_to(journey.destination, directions):
             continue
         calendar = journey.calendar
-        for call in journey.calls[:-1]:  # the last call is where it terminates
+        for index, call in enumerate(journey.calls[:-1]):  # the last call is where it terminates
             here = labels.get(call.atco, ())
-            if not here:
+            if not here or index in journey.non_boarding:
                 continue
             on, minute = (tomorrow, call.minute + _DAY) if call.minute < NIGHT_ENDS else (day, call.minute)
             if (id(calendar), on) not in running:

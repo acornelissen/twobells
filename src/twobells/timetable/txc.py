@@ -162,6 +162,8 @@ class _Link(NamedTuple):
     run: int
     origin_wait: int | None  # None when the From gives no WaitTime
     destination_wait: int
+    origin_activity: str
+    destination_activity: str
 
 
 def _link(node, base: _Link | None = None) -> _Link:
@@ -169,8 +171,12 @@ def _link(node, base: _Link | None = None) -> _Link:
     run = _seconds(node.findtext("t:RunTime", None, _NS))
     origin_wait = _seconds(node.findtext("t:From/t:WaitTime", None, _NS))
     destination_wait = _seconds(node.findtext("t:To/t:WaitTime", None, _NS))
+    origin_activity = _text(node, "t:From/t:Activity")
+    destination_activity = _text(node, "t:To/t:Activity")
     if base is not None:
         return base._replace(
+            origin_activity=origin_activity or base.origin_activity,
+            destination_activity=destination_activity or base.destination_activity,
             run=base.run if run is None else run,
             origin_wait=base.origin_wait if origin_wait is None else origin_wait,
             destination_wait=base.destination_wait if destination_wait is None else destination_wait,
@@ -182,6 +188,8 @@ def _link(node, base: _Link | None = None) -> _Link:
         run or 0,
         origin_wait,
         destination_wait or 0,
+        origin_activity,
+        destination_activity,
     )
 
 
@@ -204,8 +212,20 @@ class Shared(dict):
         return self(version), replace(
             journey, line=self(journey.line), operator=self(journey.operator),
             destination=self(journey.destination), calls=self(journey.calls), calendar=self(journey.calendar),
-            block=self(journey.block),
+            block=self(journey.block), non_boarding=self(journey.non_boarding),
         )
+
+
+def _non_boarding(links: list[_Link]) -> tuple[int, ...]:
+    """Keep set-down and pass points for tracking. As for waits, use the
+    outgoing link's From, falling back to the preceding To. An absent
+    Activity means pickUpAndSetDown. The terminus never gives a row."""
+    blocked = []
+    for i, link in enumerate(links):
+        activity = link.origin_activity or (links[i - 1].destination_activity if i else "")
+        if activity not in ("", "pickUp", "pickUpAndSetDown", "hailAndRideStart", "hailAndRideEnd"):
+            blocked.append(i)
+    return tuple(blocked)
 
 
 def _calls(links: list[_Link], departure: int, shared: Shared | None = None) -> tuple[Call, ...] | None:
@@ -481,7 +501,8 @@ def _journey(
     destination = _text(node, "t:DestinationDisplay") or pattern.destination or doc.names.get(last) or last
     code = _text(node, "t:Operational/t:TicketMachine/t:JourneyCode") or _text(node, "t:VehicleJourneyCode")
     block = _text(node, "t:Operational/t:Block/t:BlockNumber")
-    journey = Journey(line, operator, destination, code, calls, calendar, inbound_only=not calling, block=block)
+    journey = Journey(line, operator, destination, code, calls, calendar, inbound_only=not calling, block=block,
+                      non_boarding=_non_boarding(links))
     return Version(service.code, doc.revision), journey
 
 

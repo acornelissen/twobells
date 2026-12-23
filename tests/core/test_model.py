@@ -265,3 +265,8 @@ def test_via_and_platform_changed_must_be_the_right_types():
 def test_lines_sort_by_their_number_with_the_prefix_breaking_ties():
     lines = ["X57", "341", "Free", "61", "57", "6", "X1"]
     assert sorted(lines, key=line_order) == ["X1", "6", "57", "X57", "61", "341", "Free"]
+
+
+def test_line_sorting_ignores_superscripts_and_unreasonable_numbers():
+    assert line_order("99²")[0] == 99
+    assert line_order("9" * 5000)[0] == line_order("Free")[0]

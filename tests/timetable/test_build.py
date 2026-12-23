@@ -2407,3 +2407,32 @@ def test_nothing_read_from_the_timetables_but_what_is_kept_is_held_while_naptan_
     assert {journey.line for journey in schedule.journeys} == ({"341"} if last == "skipped" else {"341", "61"})
     assert len(held) == 1
     assert held[0] < len(padding) / 10
+
+
+@pytest.mark.parametrize("end,activity", [("From", "setDown"), ("To", "pass"), ("From", "passAndSetDown")])
+def test_no_departure_or_last_bus_where_boarding_is_forbidden(end, activity):
+    from twobells.sources.lastbus import day_groups
+    from twobells.sources.livebus import live_board
+
+    ref = f"<StopPointRef>{STOP_A}</StopPointRef></{end}>".encode()
+    xml = _txc(LINKS).replace(ref, f"<Activity>{activity}</Activity>".encode() + ref)
+    now = datetime(2026, 2, 1, 10)
+    schedule = Schedule(now, None, {"Home": STOP_A}, (_one(xml),), format=FORMAT)
+    saved = Schedule.from_json(schedule.to_json())
+    assert [c.atco for c in saved.journeys[0].calls] == ["X1", "X2", STOP_A, "X3"]
+    rows, _ = live_board(saved, now.replace(tzinfo=UTC), [], lambda j, d: runs_on(j.calendar, d), 3)
+    assert not rows
+    assert not day_groups(saved, now.date())
+
+
+@pytest.mark.parametrize("pattern,override,expected", [("pickUp", "setDown", False), ("setDown", "pickUp", True)])
+def test_the_journey_can_override_the_pattern_s_boarding_rule(pattern, override, expected):
+    from twobells.sources.lastbus import day_groups
+
+    journey = ("<VehicleJourneyTimingLink><JourneyPatternTimingLinkRef>l2</JourneyPatternTimingLinkRef>"
+               f"<From><Activity>{override}</Activity></From></VehicleJourneyTimingLink>")
+    ref = f"<StopPointRef>{STOP_A}</StopPointRef></From>".encode()
+    xml = _txc(LINKS, journey=journey).replace(ref, f"<Activity>{pattern}</Activity>".encode() + ref)
+    now = datetime(2026, 2, 1, 10)
+    schedule = Schedule(now, None, {"Home": STOP_A}, (_one(xml),))
+    assert bool(day_groups(schedule, now.date())) is expected

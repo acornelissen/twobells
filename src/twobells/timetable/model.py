@@ -26,6 +26,7 @@ DateRange = tuple[date, date]  # first and last day, inclusive
 # (stands and stops across the road): timetable/build.py keeps such journeys and
 # dashboard/enrich.py pairs them with departures from your stop.
 NEAR_M = 150
+BOARDING_FORMAT = 7  # first saved timetable with boarding rules
 _EARTH_M_PER_DEG = 111_320
 # "Stop A", "Stand 12", "Bay C3" or a bare "B": a letter the street sign shows.
 _SIGN_LETTER = re.compile(r"^(?:(?i:stop|stand|stance|bay)\s+)?([A-Z]{1,2}[0-9]?|[0-9]{1,2})$")
@@ -80,6 +81,8 @@ class Journey:
     # brings in the bus for a departure from your stop (sources/livebus.py). ""
     # where the timetable gives none, and in older files.
     block: str = ""
+    # Call indices, not stop codes: a bus can pass a stop then return to pick up.
+    non_boarding: tuple[int, ...] = ()
 
     @property
     def origin(self) -> Call:
@@ -127,7 +130,7 @@ class Schedule:
     # empty in a file saved before they were recorded.
     operators: tuple[str, ...] = ()
     # Which version of the builder made it; files from before this was kept are 1.
-    format: int = 1
+    format: int = BOARDING_FORMAT
     # The road between consecutive positioned stops, for the dashboard's maps
     # and placing live buses (sources/livebus.py): (lat, lon) points between
     # the two stops, not including them, keyed "ATCO_A>ATCO_B" in the order the
@@ -190,14 +193,18 @@ class Schedule:
     @classmethod
     def _read(cls, reader: _Reader, journeys: bool = True) -> Schedule:
         data = {}
+        missing_boarding = False
         for key in reader.members():
             if key == "journeys":
-                data[key] = _journeys(reader, journeys)
+                data[key], missing_boarding = _journeys(reader, journeys)
             elif key == "shapes" and not journeys:
                 reader.skip()
             else:
                 data[key] = reader.value()
         reader.end()
+        version = int(data.get("format", 1))
+        if version >= BOARDING_FORMAT and missing_boarding:
+            raise ValueError("Missing boarding rules in the bus timetable")
         positions = {k: StopPosition(**v) for k, v in data.get("positions", {}).items()}
         return cls(
             built=datetime.fromisoformat(data["built"]),
@@ -206,7 +213,7 @@ class Schedule:
             journeys=data["journeys"],
             positions=positions,
             operators=tuple(data.get("operators", ())),
-            format=int(data.get("format", 1)),
+            format=version,
             shapes=SavedRoads(data.get("shapes", {})) if journeys else {},
             roads_pending=data.get("roads_pending") is True,
             turning_only=_turning_only(data.get("turning_only", []), positions),
@@ -380,9 +387,10 @@ def _range(pair) -> DateRange:
     return date.fromisoformat(pair[0]), date.fromisoformat(pair[1])
 
 
-def _journeys(reader: _Reader, keep: bool) -> tuple[Journey, ...]:
+def _journeys(reader: _Reader, keep: bool) -> tuple[tuple[Journey, ...], bool]:
     """The journeys in the array next, made one at a time; each still made,
-    and let go, without `keep`."""
+    and let go, without `keep`. Also say whether any omitted boarding
+    rules, as the format number may come after the journeys."""
     if reader.next() != "[":
         raise TypeError("The journeys must be a list")
     shared: dict = {}
@@ -392,11 +400,15 @@ def _journeys(reader: _Reader, keep: bool) -> tuple[Journey, ...]:
         return shared.setdefault(value, value)
 
     found = []
+    missing_boarding = False
     for _ in reader.items():
-        journey = _journey(reader.value(), one)
+        data = reader.value()
+        if "non_boarding" not in data:
+            missing_boarding = True
+        journey = _journey(data, one)
         if keep:
             found.append(journey)
-    return tuple(found)
+    return tuple(found), missing_boarding
 
 
 def _calendar(data: dict) -> Calendar:
@@ -416,6 +428,11 @@ def _calendar(data: dict) -> Calendar:
 def _journey(data: dict, one: Callable = lambda value: value) -> Journey:
     """A journey as saved, holding `one` of each of its stops, minutes,
     calendar, names and blocks (never of inbound_only: True would be taken for 1)."""
+    indices = data.get("non_boarding", [])
+    if not isinstance(indices, list) or any(
+        type(i) is not int or not 0 <= i < len(data["calls"]) for i in indices
+    ):
+        raise ValueError("Invalid boarding rules in the bus timetable")
     return Journey(
         line=one(data["line"]),
         operator=one(data["operator"]),
@@ -425,6 +442,7 @@ def _journey(data: dict, one: Callable = lambda value: value) -> Journey:
         calendar=one(_calendar(data["calendar"])),
         inbound_only=_flag(data.get("inbound_only", False)),
         block=one(_string(data.get("block", ""))),
+        non_boarding=one(tuple(indices)),
     )
 
 

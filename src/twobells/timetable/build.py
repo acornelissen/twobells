@@ -106,7 +106,7 @@ from ..core.bounded import finite
 from ..core.errors import redact_keys, safe_message
 from . import roads as roadshape
 from . import routesetup, txc
-from .model import NEAR_M, Calendar, DateRange, Journey, Schedule, StopPosition, metres
+from .model import BOARDING_FORMAT, NEAR_M, Calendar, DateRange, Journey, Schedule, StopPosition, metres
 from .routesetup import DEFAULT_LIMITS, DocumentLimits
 from .txc import TimetableError
 
@@ -129,7 +129,8 @@ _FAILED_FILE_BYTES = 200
 # 5: the stops placed only for a bus turning round (Schedule.turning_only).
 # 6: only a higher RevisionNumber replaces a version (_until_replaced); no
 #    more is held, so the memory below stands.
-FORMAT = 6
+# 7: which calls passengers cannot board at, by index in each journey.
+FORMAT = BOARDING_FORMAT
 MAX_AGE = timedelta(days=7)
 # Positions are kept for this many calls before each of your stops, and the one
 # after: livebus places buses along that stretch and sees them pass your stop.
@@ -318,7 +319,7 @@ def _current(found: Iterable[tuple[txc.Version, Journey]], versions: Mapping[tup
              today: date) -> tuple[Journey, ...]:
     """The journeys still running from `today`, each until a version of its
     service of a higher revision replaces it (_until_replaced), and each
-    once: duplicates (same line, operator, calls and calendar) can't be told
+    once: duplicates (same line, operator, calls, boarding rules and calendar) can't be told
     apart by live times. Those a version ends the same way share their new
     calendar."""
     kept: dict[tuple, Journey] = {}
@@ -327,7 +328,8 @@ def _current(found: Iterable[tuple[txc.Version, Journey]], versions: Mapping[tup
         current = _until_replaced(version, journey, versions, calendars)
         if current is None or (current.calendar.end and current.calendar.end < today):
             continue
-        kept.setdefault((current.line, current.operator, current.calls, current.calendar), current)
+        key = (current.line, current.operator, current.calls, current.calendar, current.non_boarding)
+        kept.setdefault(key, current)
     return tuple(kept.values())
 
 
@@ -482,7 +484,7 @@ def _read_timetables(links: list[tuple[str, str]], atcos: set[str], today: date,
         for version, journey in found:
             group, seen = txc.seen_version(version, journey)
             versions.setdefault(group, set()).add(seen)
-            key = (version, journey.line, journey.operator, journey.calls, journey.calendar)
+            key = (version, journey.line, journey.operator, journey.calls, journey.calendar, journey.non_boarding)
             if not journey.inbound_only:
                 journeys.setdefault(key, (version, journey))
                 nearby |= _nearby(journey, atcos)
@@ -525,7 +527,7 @@ def build_schedule(
     RevisionNumber starts, and is switched off while one of a higher
     revision with an end runs (_until_replaced).
     Journeys whose timetable ended before today are left out, and so are
-    duplicates (same line, operator, calls and calendar), which live times
+    duplicates (same line, operator, calls, boarding rules and calendar), which live times
     couldn't tell apart. valid_until is the earliest end among the rest that
     call at your stops: when due() builds it again. TimetableError or
     RouteSetupError if anything fails, or no journey calls at your stops."""

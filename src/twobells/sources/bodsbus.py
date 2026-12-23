@@ -2,8 +2,8 @@
 your stops (built by `twobells timetable`), adjusted by live BODS bus
 positions (see livebus).
 
-Until there is a usable timetable (none yet, your stops changed, or not
-rebuilt for four weeks), TransportAPI fills in if its keys are set. One
+Until there is a usable timetable with boarding rules for your stops,
+no more than four weeks old, TransportAPI fills in if its keys are set. One
 service in it ending doesn't make it unusable: the rest still run, and it
 is built again (timetable.due). Live positions failing
 only costs the delays: the timetabled times are still shown.
@@ -24,7 +24,7 @@ from ..core.model import Departure, Strip, strip_key
 from ..core.net import get_bytes
 from ..core.places import BODS_BASE_URL
 from ..timetable import build as timetable
-from ..timetable.model import Journey, Schedule, StopPosition
+from ..timetable.model import BOARDING_FORMAT, Journey, Schedule, StopPosition
 from ..timetable.routesetup import DEFAULT_LIMITS, DocumentLimits
 from . import holidays, lastbus, livebus
 from .bods import MAX_RESPONSE_BYTES, AnswerTooBig, BodsVehicleSource, HttpGetBytes, Vehicle, recorded_time
@@ -78,6 +78,8 @@ def unusable(schedule: Schedule | None, stops: Mapping[str, str], now: datetime)
         return "there is no bus timetable yet"
     if dict(schedule.stops) != dict(stops):
         return "the bus timetable is for other stops"
+    if schedule.format < BOARDING_FORMAT:
+        return "the bus timetable needs rebuilding for boarding rules"
     if now - schedule.built > MAX_AGE:
         return "the bus timetable is over four weeks old"
     return None

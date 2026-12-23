@@ -35,8 +35,10 @@ def sane_time(moment: datetime) -> bool:
 def line_order(line: str) -> tuple:
     """A bus line's place in a list: by its number, the rest breaking ties, so
     X57 sorts as 57: 6, 57, X57, 61, 341. A line with no digits goes last."""
-    digits = "".join(c for c in line if c.isdigit())
-    return (int(digits) if digits else 10**6, line)
+    # Superscripts count as digits but int() cannot read them. Keep
+    # implausibly large numbers with the unnumbered lines.
+    digits = "".join(c for c in line if c.isdecimal())
+    return (int(digits) if 1 <= len(digits) <= 6 else 10**6, line)
 
 
 def row_id(kind: str, identity: str) -> str:

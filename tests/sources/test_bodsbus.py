@@ -841,3 +841,19 @@ def test_no_last_buses_without_a_usable_timetable(tmp_path):
     assert source(tmp_path, at(12, 0), fallback=Fallback()).last_buses() == []
     timetable.save(tmp_path, schedule(stops={"A": HOWARD}))
     assert source(tmp_path, at(12, 0)).last_buses() == []
+
+
+def test_old_timetable_without_boarding_rules_is_withheld_until_rebuilt(tmp_path):
+    timetable.save(tmp_path, schedule(format=6))
+    fallback = Fallback()
+    bus = source(tmp_path, at(10, 0), fallback=fallback)
+    assert bus.falling_back and bus.cost == 2
+    assert bus.fetch()[0].destination == "Hyde"
+    assert not bus.last_buses()
+    with pytest.raises(NoTimetable, match="boarding"):
+        bus.fetch_live()
+    with pytest.raises(NoTimetable, match="boarding"):
+        bus.fetch_free()
+    assert fallback.calls == 1
+    timetable.save(tmp_path, schedule(format=timetable.FORMAT))
+    assert bus.unusable() is None

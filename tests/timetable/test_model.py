@@ -216,11 +216,14 @@ def _with_turning(saved):
     return saved.replace('"format":4', '"format":5').replace('"valid_until"', '"turning_only":[],"valid_until"')
 
 
-def test_a_timetable_is_saved_as_it_always_was_and_older_files_load():
+def test_a_timetable_is_saved_with_boarding_rules_and_older_files_load():
     # Format 4 added each journey's block, format 5 the stops placed only for
-    # a bus turning round, and nothing else.
+    # a bus turning round.
     schedule = _every_field()
-    assert schedule.to_json() == _with_turning(_with_block(_SAVED))
+    # Format 7 also records which calls do not allow boarding.
+    current = dataclasses.replace(schedule, format=7)
+    assert current.to_json() == _with_turning(_with_block(_SAVED)).replace('"format":5', '"format":7').replace(
+        '"operator":"BNML"', '"non_boarding":[],"operator":"BNML"')
     assert Schedule.from_json(_with_turning(_with_block(_SAVED))) == schedule
     assert Schedule.from_json(_with_block(_SAVED)) == dataclasses.replace(schedule, format=4)
     assert Schedule.from_json(_SAVED) == dataclasses.replace(
@@ -311,3 +314,17 @@ def test_a_timetable_read_shares_its_journeys_equal_values():
     first, second, third = back.journeys
     assert first.calendar is third.calendar and first.calls[0].atco is third.calls[0].atco
     assert first.calls[1].atco is second.calls[0].atco and first.line is second.line
+
+
+@pytest.mark.parametrize("bad", ["0", [True], [2], [-1], ["0"]])
+def test_non_boarding_indices_must_be_valid_calls(bad):
+    data = json.loads(_SAVED)
+    data["format"] = 7
+    data["journeys"][0]["non_boarding"] = bad
+    with pytest.raises(ValueError):
+        Schedule.from_json(json.dumps(data))
+
+
+def test_missing_boarding_rules_in_a_new_file_are_rejected():
+    with pytest.raises(ValueError, match="boarding"):
+        Schedule.from_json(_SAVED.replace('"format":3', '"format":7'))
