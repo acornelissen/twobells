@@ -71,7 +71,8 @@ SMALL_BOXES_TIME = timedelta(seconds=30)  # and no more is asked for once a chec
 BIG_BOX_RETRY = timedelta(hours=6)
 
 
-def unusable(schedule: Schedule | None, stops: Mapping[str, str], now: datetime) -> str | None:
+def unusable(schedule: Schedule | None, stops: Mapping[str, str], now: datetime,
+             operators: list[str] | None = None) -> str | None:
     """Why the schedule can't be used for departures, or None if it can.
     `now` is board-local time without a zone, as the schedule's `built` is."""
     if schedule is None:
@@ -80,6 +81,8 @@ def unusable(schedule: Schedule | None, stops: Mapping[str, str], now: datetime)
         return "the bus timetable is for other stops"
     if schedule.format < BOARDING_FORMAT:
         return "the bus timetable needs rebuilding for boarding rules"
+    if operators and schedule.operators and schedule.operators != tuple(sorted(set(operators))):
+        return "the bus timetable is for other operators"
     if now - schedule.built > MAX_AGE:
         return "the bus timetable is over four weeks old"
     return None
@@ -260,7 +263,7 @@ class BodsBusSource:
 
     def unusable(self) -> str | None:
         """Why the timetable can't be used right now, or None."""
-        return unusable(self._schedule(), self._stops, self._clock().replace(tzinfo=None))
+        return unusable(self._schedule(), self._stops, self._clock().replace(tzinfo=None), self._operators)
 
     def idle_note(self) -> str | None:
         """Why buses aren't being checked while the fallback waits for its own
@@ -390,7 +393,7 @@ class BodsBusSource:
     def _fetch(self, fall_back: bool) -> list[Departure]:
         now = self._clock()
         schedule = self._schedule()
-        reason = unusable(schedule, self._stops, now.replace(tzinfo=None))
+        reason = unusable(schedule, self._stops, now.replace(tzinfo=None), self._operators)
         self.note = None
         self.board = None
         if reason is not None:
@@ -430,7 +433,8 @@ class BodsBusSource:
         no position for has none, and there are none while it can't be used:
         those rows show their labels, as they do from TransportAPI."""
         schedule = self._schedule()
-        if schedule is None or unusable(schedule, self._stops, self._clock().replace(tzinfo=None)) is not None:
+        now = self._clock().replace(tzinfo=None)
+        if schedule is None or unusable(schedule, self._stops, now, self._operators) is not None:
             return {}
         positions = schedule.positions
         return {label: positions[atco].name for label, atco in schedule.stops.items() if atco in positions}
@@ -445,7 +449,7 @@ class BodsBusSource:
         now = now or self._clock()
         local = now.astimezone(self._tz).replace(tzinfo=None) if now.tzinfo else now
         schedule = self._schedule()
-        if schedule is None or unusable(schedule, self._stops, local) is not None:
+        if schedule is None or unusable(schedule, self._stops, local, self._operators) is not None:
             return []
         today = local.date()
         cached = self._last_days
@@ -463,7 +467,7 @@ class BodsBusSource:
         timetable can't be used."""
         now = self._clock()
         schedule = self._schedule()
-        reason = unusable(schedule, self._stops, now.replace(tzinfo=None))
+        reason = unusable(schedule, self._stops, now.replace(tzinfo=None), self._operators)
         if reason is not None:
             raise NoTimetable(reason)
         # As in fetch: no reason means there is a timetable.

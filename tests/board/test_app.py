@@ -2612,3 +2612,35 @@ def test_a_new_location_never_reuses_the_old_forecast(monkeypatch):
     assert run_once(board(53), state, FakeScreen(), at("07:05")).view.rain
     weather.error = OSError("offline")
     assert run_once(board(54), state, FakeScreen(), at("07:06")).view.rain is None
+
+
+def test_removing_a_mode_clears_its_rows_and_redraws_inside_the_epaper_gap():
+    trains, buses, board, display, state = setup()
+    board = dataclasses.replace(board, sources=[dataclasses.replace(c, identity=c.source.name) for c in board.sources])
+    run_once(board, state, display, THU_0700)
+    used = state["budgets"]["bus"]["used"]
+    only_train = dataclasses.replace(board, modes=("train",), sources=board.sources[:1])
+    assert run_once(only_train, state, display, THU_0700 + timedelta(minutes=1)).rendered
+    assert "bus" not in state["sources"]
+    assert state["budgets"]["bus"]["used"] == used
+    assert trains.calls == buses.calls == 1
+
+
+def test_an_unwritable_card_does_not_force_the_same_redraw_each_minute(tmp_path):
+    from twobells.board.config import settings_from
+    from twobells.board.unsaved import KeptSources
+
+    board = settings_from({"bus": {"source": "transportapi", "stops": {"A": "new"},
+                                   "windows": ["Mon-Fri 06:45-09:00"]}},
+                          {"TAPI_APP_ID": "test", "TAPI_APP_KEY": "test"}).board
+    kept = KeptSources(tmp_path, {"bus"})
+    display = FakeDisplay()
+    last = {}
+    for minute in (5, 6, 7):
+        state = {"sources": {"bus": {"identity": "a" * 64, "last_attempt": "2026-10-08T08:59:00"}},
+                 "last_render": last}
+        kept.carry(state)
+        run_once(board, state, display, THU_0700.replace(hour=11, minute=minute))
+        assert kept.keep(state)
+        last = state["last_render"]
+    assert len(display.shown) == 1

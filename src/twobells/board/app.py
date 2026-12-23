@@ -639,26 +639,30 @@ def take_big_box(board: Board, state: dict) -> None:
             entry.pop(BIG_BOX, None)
 
 
-def _check_sources(board: Board, state: dict, started: Started | None) -> None:
-    """A mode can now be a different station, stop or filter. Invalidate
-    old entries before any fetch can save the state, keeping spent budgets.
+def _check_sources(board: Board, state: dict, started: Started | None) -> bool:
+    """Forget removed or changed sources before any fetch saves the state,
+    keeping spent budgets. Say whether to bypass the e-paper redraw gap.
     Older versions saved no identity so their rows cannot be verified."""
-    for config in board.sources:
-        if config.identity is None:
-            continue
-        name = config.source.name
-        entries = state.setdefault("sources", {})
-        if entries.get(name, {}).get("identity") == config.identity:
-            continue
-        entries[name] = {"identity": config.identity}
+    identities = {c.source.name: c.identity for c in board.sources}
+    if not any(identities.values()):
+        return False  # no configured sources
+    entries = state.setdefault("sources", {})
+    changed = set(entries) - identities.keys()
+    for name, identity in identities.items():
+        if identity is not None and entries.get(name, {}).get("identity") != identity:
+            changed.add(name)
+    for name in changed:
+        if name in identities:
+            entries[name] = {"identity": identities[name]}
+        else:
+            del entries[name]
         state.get(MEMORY_ONLY, {}).pop(name, None)
         if name == "bus":
             state.pop("vehicles", None)
         if started is not None:
             started.fetched.discard(name)
             started.tried.discard(name)
-        # Replace the wrong station even inside the e-paper redraw gap.
-        state.pop("last_render", None)
+    return bool(changed)
 
 
 def _make(board: Board, state: dict, display: Display, now: datetime, prime: bool,
@@ -671,7 +675,7 @@ def _make(board: Board, state: dict, display: Display, now: datetime, prime: boo
     draws on it, so it can run off the screen's thread (board/ahead.py)."""
     # A screen can redraw every second, so it gets a running clock and countdowns.
     live = not display.panel.epaper
-    _check_sources(board, state, started)
+    sources_changed = _check_sources(board, state, started)
     fetched = set()
     for config in board.sources:
         before = state.get("sources", {}).get(config.source.name, {}).get("last_success")
@@ -746,7 +750,9 @@ def _make(board: Board, state: dict, display: Display, now: datetime, prime: boo
     # Someone is waiting at the settings site for the code, or has just used
     # it, or has just set the board up: on and off the panel straight away,
     # whatever min_redraw says.
-    urgent = page == "code" or last.get("page") in ("code", "setup")
+    # Replace a wrong station promptly too, but still compare the pixels:
+    # an unwritable card may give us the old sources on every run.
+    urgent = sources_changed or page == "code" or last.get("page") in ("code", "setup")
     # A last redraw in the future means the clock went back (summer time ending): not too soon.
     too_soon = (not live and not urgent and last_at is not None
                 and timedelta(0) <= now - last_at < board.min_redraw)

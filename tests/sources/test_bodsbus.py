@@ -857,3 +857,20 @@ def test_old_timetable_without_boarding_rules_is_withheld_until_rebuilt(tmp_path
     assert fallback.calls == 1
     timetable.save(tmp_path, schedule(format=timetable.FORMAT))
     assert bus.unusable() is None
+
+
+def test_changed_operators_with_same_stops_wait_for_a_matching_timetable(tmp_path):
+    timetable.save(tmp_path, schedule(operators=("OLD",)))
+    fallback = Fallback()
+    bus = source(tmp_path, at(10, 0), fallback=fallback)
+    assert bus.falling_back and bus.cost == 2
+    assert bus.fetch()[0].destination == "Hyde"
+    assert not bus.last_buses() and not bus.stop_names()
+    with pytest.raises(NoTimetable, match="operators"):
+        bus.fetch_live()
+    with pytest.raises(NoTimetable, match="operators"):
+        bus.fetch_free()
+    assert fallback.calls == 1 and not bus.asked
+    timetable.save(tmp_path, schedule(operators=("BNML",)))
+    assert bus.unusable() is None and not bus.falling_back
+    assert bus.fetch()[0].destination == "Hadfield"
