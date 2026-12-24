@@ -30,17 +30,18 @@ const ticked = () => state.trams.filter((stop) => state.tramsTicked.has(stop.cod
 // The tram stops near home, once for each home; and today's, so a stop
 // chosen before is listed even when it isn't among the nearest. Those found
 // by name and ticked stay too.
-async function findTrams() {
+async function findTrams(current) {
   if (state.tramsFor === homeKey()) return;
   const kept = state.trams.filter((stop) => stop.found && state.tramsTicked.has(stop.code));
-  state.tramsFor = "";
-  state.trams = [];
+  let nearby = [];
   if (state.home) {
     const data = await call("trams", { lat: state.home.lat, lon: state.home.lon });
-    state.trams = list(data.trams).map(obj)
+    if (!current()) return;
+    nearby = list(data.trams).map(obj)
       .filter((s) => s && TRAM_CODE.test(str(s.code)))
       .map((s) => ({ code: s.code, name: str(s.name) || s.code, kind: tramKind(s.kind), distance_m: num(s.distance_m) }));
   }
+  state.trams = nearby;
   for (const saved of state.saved.trams) {
     if (!state.trams.some((stop) => stop.code === saved.code)) {
       state.trams.push({ code: saved.code, name: saved.name || saved.code, kind: tramKind(saved.kind), distance_m: null });
@@ -77,11 +78,14 @@ async function findByName(event) {
   setError("trams-query", "");
   if (query.length < 2) return refuse("trams-query", "Type at least 2 letters of the stop's name.");
   await once(event.submitter || $("trams-find").querySelector("button"), async () => {
+    const attempt = lookup;
     let found = [];
     try {
       const data = await call("trams", { lat: state.home.lat, lon: state.home.lon, query });
+      if (attempt !== lookup || state.step !== "trams") return;
       found = list(data.trams).map(obj).filter((s) => s && TRAM_CODE.test(str(s.code)));
     } catch (error) {
+      if (attempt !== lookup || state.step !== "trams") return;
       refuse("trams-query", error.message);
       shout(error.message);
       return;
@@ -136,17 +140,22 @@ function enterTrams() {
   drawTrams();
 }
 
+let lookup = 0;
+
 // After the bus stops: the tram step, else, where the bundled lists can't be
 // read, on to the walk times. With nothing picked yet (no station, no stops),
 // there must be tram stops to pick from: false, and why, if there are none.
 export async function afterStops(nothingYet) {
   const from = state.step;
+  const home = homeKey();
+  const attempt = ++lookup;
+  const current = () => lookup === attempt && state.step === from && homeKey() === home;
   state.askTrams = true;
   try {
-    await findTrams();
-    if (state.step !== from) return true;
+    await findTrams(current);
+    if (!current()) return true;
   } catch (error) {
-    if (state.step !== from) return true;
+    if (!current()) return true;
     if (state.saved.trams.length) {
       // A failed lookup does not mean the person chose to remove their stops.
       state.keepTrams = true;
@@ -160,6 +169,7 @@ export async function afterStops(nothingYet) {
     }
     note("stops-status", `${error.message} Tram stops aren't offered.`);
     state.trams = [];
+    state.tramsFor = "";
     state.askTrams = false;
   }
   numberSteps();

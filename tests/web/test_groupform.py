@@ -392,3 +392,8 @@ def test_a_section_switched_off_says_so_on_every_page_that_has_it(store):
     off = re.findall(r'<h2 id="(section-[\w-]+)">[^<]+</h2> <span class="pill pill-neutral"><svg[^>]*><path[^>]*/></svg> Off<',
                      page)
     assert off == ["section-buses", "section-buses"]  # on Trains and buses, and the board's own section
+
+
+def test_bad_display_type_does_not_block_the_board_settings(store):
+    store.config_path.write_text('display = []\n' + CONFIG)
+    assert "Save changes" in board_form(store, lambda: dict(ENV)).render("token")

@@ -227,7 +227,7 @@ class GroupForm:
         each is on. The TransportAPI allowance only while TransportAPI is used.
         The board's room for modes goes by `theme` and `text_size` (as sent,
         or as saved when either is empty or no choice)."""
-        display = data.get("display", schema.BOARD_DEFAULTS["display"])
+        display = str(data.get("display", schema.BOARD_DEFAULTS["display"]))
         on = self._views_on(data)
         theme = theme if theme in THEMES else str(data.get("theme", schema.BOARD_DEFAULTS["theme"]))
         size = _text_size(text_size)
@@ -238,7 +238,7 @@ class GroupForm:
         except ConfigError:
             chosen = 0  # saving says what is wrong
         found = []
-        for f in schema.fields(str(display), theme, size, chosen):
+        for f in schema.fields(display, theme, size, chosen):
             if f.page not in self._pages or (f.group != "general" and f.group not in on):
                 continue
             if f.kind == "check" and (not self._choosing_views() or f.name.removeprefix("view_")

@@ -111,13 +111,13 @@ The store is yours, with the folder 0700. Stop Two Bells first: Ctrl-C in its Te
 **Back up**, on a Mac:
 
 ```bash
-(umask 077; tar -czf ~/twobells-backup.tar.gz -C ~/Library/"Application Support" twobells)
+(umask 077; set -C; tar -czf - -C ~/Library/"Application Support" twobells > ~/twobells-backup.tar.gz)
 ```
 
 On Linux:
 
 ```bash
-(umask 077; tar -czf ~/twobells-backup.tar.gz -C "${XDG_STATE_HOME:-$HOME/.local/state}" twobells)
+(umask 077; set -C; tar -czf - -C "${XDG_STATE_HOME:-$HOME/.local/state}" twobells > ~/twobells-backup.tar.gz)
 ```
 
 **Put it back** with Two Bells stopped. Set `parent="$HOME/Library/Application Support"` on a Mac or `parent="${XDG_STATE_HOME:-$HOME/.local/state}"` on Linux.
@@ -151,7 +151,7 @@ sudo reboot
 Into Docker, put them in an archive of their own, then put it back with the commands in [In Docker](#in-docker):
 
 ```bash
-(umask 077; tar -czf twobells-backup.tar.gz settings.toml secrets.env web.json history.sqlite3*)
+(umask 077; set -C; tar -czf - settings.toml secrets.env web.json history.sqlite3* > twobells-backup.tar.gz)
 ```
 
 Each view's settings come with them. An install leaves off a view it can't run (Docker and a desktop run only the dashboard), and on a Pi **Views** on the [General page](settings.md#general) turns the board on.

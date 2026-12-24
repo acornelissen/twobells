@@ -1631,3 +1631,13 @@ def test_unreadable_saved_settings_are_not_an_empty_install(board):
     (board.state / "settings.toml").write_text("[bad")
     status, body = board.handle("saved", {})
     assert status == 422 and "settings" in body["error"]
+
+
+@pytest.mark.parametrize("bus_walk", ["5", '{ "*" = 5 }'])
+def test_saved_includes_default_walks_when_a_stop_has_no_individual_time(board, bus_walk):
+    (board.state / "settings.toml").write_text(
+        f'[bus]\nstops = {{ A = "1800SB12341" }}\nwalk_minutes = {bus_walk}\n'
+        '[metro]\nstops = { T = "9400ZZMAPIC", U = "9400ZZMAALT" }\nwalk_minutes = { "*" = 7, U = 0 }\n')
+    saved = ok(board, "saved")
+    assert [s["walk"] for s in saved["trams"]] == [7, 0]
+    assert saved["stops"][0]["walk"] == 5

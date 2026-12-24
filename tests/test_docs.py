@@ -199,3 +199,13 @@ def test_every_test_named_in_the_code_and_docs_exists():
                 named.setdefault(test, str(path.relative_to(ROOT)))
     assert len(named) > 3
     assert {test: where for test, where in named.items() if not (ROOT / test).is_file()} == {}
+
+
+def test_backup_examples_refuse_to_replace_an_existing_archive():
+    # Redirect through the shell with noclobber. Passing the path directly
+    # to tar would replace the contents and could retain an unsafe file mode.
+    examples = (DOCS / "backup.md").read_text().replace("\\\n", "")
+    commands = [line for line in examples.splitlines() if " -czf " in line]
+    assert len(commands) == 6
+    for line in commands:
+        assert "umask 077; set -C;" in line and " -czf - " in line and "> " in line

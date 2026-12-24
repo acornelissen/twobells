@@ -536,15 +536,16 @@ class SetupApi:
             kind = london[code].kind if code in london else "metrolink"
             out["trams"].append({"label": label, "code": code, "name": london[code].name if code in london
                                  else names.get(code, ""), "kind": kind,
-                                 "walk": inputs.saved_minutes(walks.get(label))})
+                                 "walk": inputs.saved_minutes(walks.get(label, walks.get("*")))})
         stops = inputs.saved_stops(bus)
         if stops:
             walks = inputs.table(bus, "walk_minutes")
+            default_walk = walks.get("*", bus.get("walk_minutes"))
             known = self._stop_names()
             for label, atco in stops.items():
                 name, indicator = known.get(atco, ("", ""))
                 out["stops"].append({"label": label, "atco": atco, "name": name, "indicator": indicator,
-                                     "walk": inputs.saved_minutes(walks.get(label))})
+                                     "walk": inputs.saved_minutes(walks.get(label, default_walk))})
         return out
 
     def _stop_names(self) -> dict[str, tuple[str, str]]:

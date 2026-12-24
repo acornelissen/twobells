@@ -2674,3 +2674,29 @@ def test_station_shortcut_reports_only_what_it_can_switch_off():
         console.log(JSON.stringify($("changes-list").textContent));
     """, "?step=station", saved={**SAVED_NOW, "trams": SAVED_TRAM["trams"]})
     assert found == "Switch off trains from Glossop."
+
+
+@needs_node
+def test_superseded_tram_retry_cannot_replace_choices_at_the_new_home():
+    found = run_wizard(TO_TRAMS + """
+        let release;
+        const original = globalThis.fetch;
+        answers.trams = {trams: [{code: "9400ZZMAALT", name: "Old home"}]};
+        globalThis.fetch = async (...args) => {
+          const response = await original(...args);
+          return new Promise(resolve => { release = () => resolve(response); });
+        };
+        click("trams-retry");
+        await settle();
+        window.history.back();
+        globalThis.fetch = original;
+        state.home.lat += 0.1;
+        answers.trams = {trams: [{code: "9400ZZMABRY", name: "New home"}]};
+        click("stops-next");
+        await settle();
+        release();
+        await settle();
+        console.log(JSON.stringify([shown(), state.trams[0].name, $("trams-list").textContent]));
+    """, saved=SAVED_TRAM, station=FILTER_MAN, trams=None)
+    assert found[0] == ["step-trams"]
+    assert found[1] == "New home" and "New home" in found[2]
