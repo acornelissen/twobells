@@ -867,7 +867,7 @@ TRAIN_ROW = {
 # One of your stops, by label: what tells it from another of the same name, and its walk.
 BUS_STOP = {"name": Opt(str), "letter": Opt(str), "towards": Opt(str), "walk_min": Opt(integer)}
 BUS_ROW = {
-    "id": row_id, "line": str, "destination": str, "stop": str, "stop_name": str,
+    "id": row_id, "trip": row_id, "line": str, "destination": str, "stop": str, "stop_name": str,
     "scheduled": hhmm, "scheduled_at": at, "expected": Opt(hhmm), "expected_at": Opt(at),
     "status": ROW_STATUS, "status_text": str, "status_spoken": str, "minutes_late": Opt(integer),
     "live": bool, "walk_min": Opt(integer), "leave_at": Opt(at),

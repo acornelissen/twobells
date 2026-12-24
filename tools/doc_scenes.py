@@ -440,6 +440,7 @@ def _bus_row(scene: Scene, bus: Bus, walk: WalkTimes) -> dict:
     soon = scheduled_at - scene.now <= timedelta(minutes=5)
     return {
         "id": row_id("bus", f"{scene.name}|{bus.stop}|{bus.line}|{bus.time}"),
+        "trip": row_id("bus-trip", f"{scene.name}|{bus.line}|{bus.time}"),
         "line": bus.line,
         "destination": bus.destination,
         "stop": bus.stop,

@@ -1352,6 +1352,7 @@
     "rows": [
       {
         "id": "79550be8b58b532f",
+        "trip": "0000000000000001",
         "line": "237",
         "destination": "Ashton Bus Station",
         "stop": "B",
@@ -1396,6 +1397,7 @@
       },
       {
         "id": "aff4f89451678d07",
+        "trip": "0000000000000002",
         "line": "341",
         "destination": "Hyde Bus Station",
         "stop": "A",
@@ -1447,6 +1449,7 @@
       },
       {
         "id": "26c72ed8411e9f75",
+        "trip": "0000000000000003",
         "line": "61",
         "destination": "Buxton Market Place",
         "stop": "A",
@@ -1503,6 +1506,7 @@
       },
       {
         "id": "603869ee7f9755cf",
+        "trip": "0000000000000004",
         "line": "341",
         "destination": "Hyde Bus Station",
         "stop": "A",
@@ -1554,6 +1558,7 @@
       },
       {
         "id": "672b5765b44d882d",
+        "trip": "0000000000000005",
         "line": "237",
         "destination": "Ashton Bus Station",
         "stop": "B",
@@ -1586,6 +1591,7 @@
       },
       {
         "id": "cd02480bb4441430",
+        "trip": "0000000000000006",
         "line": "341",
         "destination": "Hyde Bus Station",
         "stop": "A",
@@ -1637,6 +1643,7 @@
       },
       {
         "id": "d0aaaac897c1382c",
+        "trip": "0000000000000007",
         "line": "61",
         "destination": "Buxton Market Place",
         "stop": "A",
@@ -1680,6 +1687,7 @@
       },
       {
         "id": "349614ac48b4fcf3",
+        "trip": "0000000000000008",
         "line": "237",
         "destination": "Ashton Bus Station",
         "stop": "B",
@@ -1712,6 +1720,7 @@
       },
       {
         "id": "7433ef25b82e840c",
+        "trip": "0000000000000009",
         "line": "341",
         "destination": "Hyde Bus Station",
         "stop": "A",
@@ -1744,6 +1753,7 @@
       },
       {
         "id": "c6ddaeec4db145a8",
+        "trip": "000000000000000a",
         "line": "341",
         "destination": "Hyde Bus Station",
         "stop": "A",

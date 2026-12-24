@@ -182,22 +182,30 @@ class Schedule:
         return cls._read(_Reader(text))
 
     @classmethod
-    def from_file(cls, file: TextIO, journeys: bool = True) -> Schedule:
+    def from_file(cls, file: TextIO, journeys: bool = True,
+                  visit: Callable[[Journey], None] | None = None) -> Schedule:
         """from_json, read from an open file a piece at a time: what is held
         is the journeys made so far, sharing their equal values as a build's
         do, never the file's text or every journey's JSON. Without
         `journeys`, those and the roads are read and let go one at a time,
-        each journey still checked: the rest is all the settings pages need."""
-        return cls._read(_Reader(file=file), journeys)
+        each journey still checked: the rest is all the settings pages need.
+
+        A visitor reads just the journeys and header for the dashboard planner.
+        Discard its results if the file fails validation, even at the end."""
+        reader = _Reader(file=file, bounded=visit is not None)
+        return cls._read(reader, journeys and visit is None, visit)
 
     @classmethod
-    def _read(cls, reader: _Reader, journeys: bool = True) -> Schedule:
+    def _read(cls, reader: _Reader, journeys: bool = True,
+              visit: Callable[[Journey], None] | None = None) -> Schedule:
         data = {}
         missing_boarding = False
         for key in reader.members():
             if key == "journeys":
-                data[key], missing_boarding = _journeys(reader, journeys)
-            elif key == "shapes" and not journeys:
+                if key in data:
+                    raise ValueError("Repeated journeys in the bus timetable")
+                data[key], missing_boarding = _journeys(reader, journeys, visit)
+            elif (visit is not None and key in ("positions", "turning_only")) or (key == "shapes" and not journeys):
                 reader.skip()
             else:
                 data[key] = reader.value()
@@ -270,7 +278,8 @@ class _Reader:
 
     _PIECE = 16 * 1024  # characters read from the file at a time, at least
 
-    def __init__(self, text: str = "", file: TextIO | None = None) -> None:
+    def __init__(self, text: str = "", file: TextIO | None = None, bounded: bool = False) -> None:
+        self._bounded = bounded
         self._text = text
         self._at = 0  # what has been read of _text
         self._file = file  # None once it has all been read
@@ -281,6 +290,10 @@ class _Reader:
         per piece. False at its end."""
         if self._file is None:
             return False
+        # A corrupt or truncated value must not grow to the size of the
+        # whole timetable in the Pi web process. A normal journey is a few kB.
+        if self._bounded and len(self._text) - self._at >= 512 * 1024:
+            raise ValueError("Oversized value in the bus timetable")
         piece = self._file.read(max(self._PIECE, len(self._text) - self._at))
         if not piece:
             self._file = None
@@ -387,7 +400,7 @@ def _range(pair) -> DateRange:
     return date.fromisoformat(pair[0]), date.fromisoformat(pair[1])
 
 
-def _journeys(reader: _Reader, keep: bool) -> tuple[tuple[Journey, ...], bool]:
+def _journeys(reader: _Reader, keep: bool, visit: Callable[[Journey], None] | None) -> tuple[tuple[Journey, ...], bool]:
     """The journeys in the array next, made one at a time; each still made,
     and let go, without `keep`. Also say whether any omitted boarding
     rules, as the format number may come after the journeys."""
@@ -405,9 +418,12 @@ def _journeys(reader: _Reader, keep: bool) -> tuple[tuple[Journey, ...], bool]:
         data = reader.value()
         if "non_boarding" not in data:
             missing_boarding = True
-        journey = _journey(data, one)
         if keep:
-            found.append(journey)
+            found.append(_journey(data, one))
+        elif visit is not None:
+            visit(_journey(data))
+        else:
+            _journey(data)
     return tuple(found), missing_boarding
 
 

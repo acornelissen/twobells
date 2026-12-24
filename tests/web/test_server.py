@@ -2013,3 +2013,38 @@ def test_an_interrupt_on_the_dashboards_listener_is_no_failure_either(static_dir
         assert not servers.failed
     finally:
         servers.server_close()
+
+
+def test_timetable_accepts_only_civil_dates_in_the_board_window(server):
+    from datetime import timedelta
+
+    today = datetime.now(server.app.settings.store.zone()).date()
+    for offset in (0, 28):
+        day = (today + timedelta(days=offset)).isoformat()
+        response, body = server.request("/api/timetable/" + day)
+        assert response.status == 200 and response.getheader("Cache-Control") == "no-store"
+        assert json.loads(body)["date"] == day
+    for day in ("", "2026-02-30", today.strftime("%Y%m%d"), today.isoformat() + "/",
+                (today - timedelta(days=1)).isoformat(), (today + timedelta(days=29)).isoformat()):
+        assert server.request("/api/timetable/" + day)[0].status == 404
+
+
+def test_timetable_shared_read_invalidates_on_settings_change(server, monkeypatch):
+    from twobells.web import timetables
+
+    store = server.app.settings.store
+    path = "/api/timetable/" + datetime.now(store.zone()).date().isoformat()
+    reads = []
+
+    def read(*args):
+        reads.append(1)
+        return {"read": len(reads)}
+
+    monkeypatch.setattr(timetables, "timetable", read)
+    assert json.loads(server.request(path)[1]) == {"read": 1}
+    assert json.loads(server.request(path)[1]) == {"read": 1}
+    store.config_path.write_text("# new settings")
+    assert json.loads(server.request(path)[1]) == {"read": 2}
+    store.config_path.write_text("invalid private value")
+    response, body = server.request(path)
+    assert response.status == 503 and b"private" not in body

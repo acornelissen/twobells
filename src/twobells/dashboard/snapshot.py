@@ -52,6 +52,7 @@ from ..timetable.roads import path
 from ..timetable.trams import TramCall
 from .enrich import bus_extras, train_arrival
 from .history import Observed, day_type
+from .planning import bus_trip
 
 PARTS = ("trains", "buses", "metro", "weather", "disruptions", "timetable_changes")
 TIMETABLE_STATES = ("ready", "building", "missing")
@@ -524,6 +525,7 @@ def bus_row(live: LiveDeparture, positions: dict[str, StopPosition], now: dateti
                              f"{dep.scheduled} {dep.service} to {dep.destination}", live.leaves.date(), phrases)
     row = {
         "id": row_id("bus", live.key),
+        "trip": bus_trip(live.journey, live.service_day),
         "line": dep.service,
         "destination": dep.destination,
         "stop": dep.stop,

@@ -72,6 +72,7 @@ from ..version import about
 from . import settingsite
 from .auth import origin_for, outsider, private_address
 from .formpages import MAX_FORM_BODY
+from .timetables import Timetables
 
 if TYPE_CHECKING:
     from ..dashboard.performance import Performance
@@ -258,6 +259,7 @@ class DashboardApp:
     client_allowed: Callable[[str], bool] = private_address
     heartbeat: float = HEARTBEAT_S
     stream_seconds: float = STREAM_SECONDS
+    timetables: Timetables = field(default_factory=Timetables)
 
 
 def _matches(header: str | None, etag: str) -> bool:
@@ -614,6 +616,17 @@ class _Handler(BaseHTTPRequestHandler):
             self._history(path[len("/api/history/"):])
         elif path == "/api/area":
             self._area()
+        elif path.startswith("/api/timetable/"):
+            try:
+                result = self.app.timetables.read(self.app.settings.store, path.removeprefix("/api/timetable/"))
+            except Exception as error:  # noqa: BLE001 - keep private file and settings errors off the dashboard
+                log.warning("Timetable unavailable: %s", type(error).__name__)
+                self._error(503)
+                return
+            if result is None:
+                self._error(404)
+            else:
+                self._send(200, result, _JSON)
         elif path == "/api/performance":
             self._performance()
         elif path == "/healthz":
