@@ -15,7 +15,7 @@ Rules for every response:
 Contents:
 
 - The snapshot: [`GET /api/snapshot`](#get-apisnapshot) ([Fields](#fields), [Row extras](#row-extras)), [`disruptions`](#snapshot-disruptions), [`timetable_changes`](#snapshot-timetable_changes)
-- Other endpoints: [`GET /api/events`](#get-apievents), [`GET /api/bus/<id>`](#get-apibusid), [`GET /api/history/<id>`](#get-apihistoryid), [`GET /api/performance`](#get-apiperformance), [`GET /api/area`](#get-apiarea), [`GET /healthz`](#get-healthz), [Static files](#static-files)
+- Other endpoints: [`GET /api/timetable/YYYY-MM-DD`](#get-apitimetableyyyy-mm-dd), [`GET /api/events`](#get-apievents), [`GET /api/bus/<id>`](#get-apibusid), [`GET /api/history/<id>`](#get-apihistoryid), [`GET /api/performance`](#get-apiperformance), [`GET /api/area`](#get-apiarea), [`GET /healthz`](#get-healthz), [Static files](#static-files)
 - Rules: [Access rules](#access-rules-every-request), [Security headers](#security-headers-every-response-while-the-dashboard-is-on)
 
 ## `GET /api/snapshot`
@@ -441,6 +441,15 @@ The punctuality history of a train or bus row (same ids as the snapshot, with th
 - `days` are newest first, at most `[dashboard] history_days` of them (1 to 3650, default 90). Each has `day` (YYYY-MM-DD), `status` (`on_time`, `late`, `cancelled` or `unknown`), `delay_min` (whole minutes, or null), `live` (whether a live report or position was seen) and `reason` (Darwin's delay or cancellation reason, or null).
 - `route` is the figures of every departure on the row's route, whatever its time (every train to Manchester Piccadilly; every 341 to Hyde Bus Station from stop A), as one route in [`GET /api/performance`](#get-apiperformance), with the mode's `late_minutes`. `null` when the server has no history to read: a desktop or Docker install whose dashboard isn't set up. A Pi always has one, as the fetch service writes it; before it has, the figures are all zero.
 
+## `GET /api/timetable/YYYY-MM-DD`
+
+The board's civil date, from today to 28 days ahead inclusive. A malformed or out-of-range date returns 404. A busy reader or unreadable settings return 503. Successful replies have `Cache-Control: no-store`. The server shares two recent dates for up to five minutes and checks for file changes on each request.
+
+- `date` is the requested date and `zone` the board's time zone. `buses` and `metro` each have a `state`, a plain-text `note` and `rows`. States are `ready`, `off`, `missing`, `unavailable`, `outside` and `partial`. A partial day can lack later services. Each mode returns up to 2,000 rows.
+- Each row gives `line`, `destination`, `stop` (label), `scheduled_at`, `arrives_at` (null if unknown), `walk_min` (null if unset) and `trip`. Metrolink has no terminal arrival time or shared trip number here.
+- A bus's opaque `trip` also appears in `buses.rows` in the snapshot. It identifies one journey on one service day across stops. Each boarding stop still has its own departure `id`. Calls after midnight can belong to the previous day's service.
+- Only locally saved timetables for enabled dashboard modes are read. No provider is contacted. The server withholds old files without boarding rules.
+
 ## `GET /api/performance`
 
 The Performance page's figures: how each regular route, and all the trains or all the buses together, ran over the last 7 and 28 days, today included, and the trains that reached the filter station late enough for Delay Repay. Worked out from the punctuality history each time it is asked for; 404 when the server has no history to read (a desktop or Docker install whose dashboard isn't set up), 503 when it can't read it. A Pi never answers 404: before the fetch service has written the history, it answers 200 with every figure zero. Same [access rules](#access-rules-every-request) and headers as the rest of the API.
@@ -488,6 +497,7 @@ While the dashboard is on: 200 `ok` when the pollers are alive and the snapshot 
 ## Static files
 
 - `/`: the page (`index.html`).
+- `/journeys` serves the Journeys page (`journeys.html`) with the same headers and caching.
 - `/performance`: the Performance page (`performance.html`), with the same headers and caching.
 - `/static/<path>`: files from `src/twobells/dashboard_static/`, from an allowlist built at start: each file of a known type, read into memory then, leaving out hidden files, symbolic links, odd names and anything over 5 MB. Anything else is 404.
 - `/manifest.webmanifest`.

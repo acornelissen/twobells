@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en-GB" data-theme="modern">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#111315">
+<title>Journeys</title>
+<link rel="stylesheet" href="/static/app.css">
+<link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<script src="/static/theme.js"></script>
+<script type="module" src="/static/journeys.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to journeys</a>
+
+<header class="top">
+  <h1 id="title">Journeys</h1>
+</header>
+
+<main id="main" class="journeys" tabindex="-1">
+  <p><a href="/">Back to departures</a></p>
+  <p id="journey-status" role="status">Checking departures…</p>
+  <section class="panel" aria-labelledby="usual-title">
+    <h2 id="usual-title">My usual journeys</h2>
+    <p>Compare direct trains on the board and buses to their final destination. Times include your walk and any extra minutes you allow.</p>
+    <div id="journey-editor"></div>
+    <div id="journey-results"></div>
+  </section>
+  <section class="panel" aria-labelledby="last-title">
+    <h2 id="last-title">Last one I can catch</h2>
+    <p>Last buses by destination, including night services before 03:00 tomorrow. Leave times use the earlier of the booked time and live estimate.</p>
+    <label>Extra minutes before leaving <input id="last-buffer" type="number" min="0" max="60" step="1" value="0" required></label>
+    <p id="last-coverage" class="coverage"></p>
+    <div id="last-results"></div>
+  </section>
+  <section class="panel" aria-labelledby="timetable-title">
+    <h2 id="timetable-title">Timetable by date</h2>
+    <p>Booked times for local buses and Metrolink trams. Check Departures for live changes.</p>
+    <form id="timetable-form" class="journey-fields">
+      <label>Travel date <input id="travel-day" type="date" required disabled></label>
+      <button type="submit" class="quiet">Show timetable</button>
+    </form>
+    <p id="day-status" role="status"></p>
+    <div id="day-results"></div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="foot-bar">
+    <nav class="foot-nav" aria-label="Other pages">
+      <ul>
+        <li><a class="foot-link" href="/">Departures</a></li>
+        <li><a class="foot-link" id="settings-link" href="/settings" data-port="<!-- settings port -->">Settings</a></li>
+      </ul>
+    </nav>
+    <div class="look">
+      <label for="look">Look</label>
+      <select id="look">
+        <option value="modern">Standard</option>
+        <option value="board">Dot matrix</option>
+        <option value="tft">TFT</option>
+        <option value="flap">Split-flap</option>
+      </select>
+    </div>
+  </div>
+  <p>Times from National Rail Enquiries and Bus Open Data.</p>
+  <p>Tram times contain Transport for Greater Manchester data, under the <a href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License</a>.</p>
+  <!-- version -->
+</footer>
+</body>
+</html>

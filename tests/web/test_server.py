@@ -56,6 +56,7 @@ BUS_ID = "4b7e000000000001"
 TRAIN_ID = "9f1c000000000002"
 STATIC = {
     "index.html": b"<!doctype html><title>Departures</title>",
+    "journeys.html": b"<!doctype html><title>Journeys</title>",
     "performance.html": b"<!doctype html><title>Performance</title>",
     "app.css": b"body{}",
     "main.js": b"import './x.mjs';",
@@ -401,10 +402,10 @@ def test_the_pages_link_to_the_settings_knows_their_port(tmp_path):
     folder = tmp_path / "static"
     folder.mkdir()
     link = b'<a id="settings-link" href="/settings" data-port="<!-- settings port -->">Settings</a>'
-    for name in ("index.html", "performance.html", "app.css"):
+    for name in ("index.html", "performance.html", "journeys.html", "app.css"):
         (folder / name).write_bytes(link)
     static = StaticFiles.load(folder, settings_port=8093)
-    for name in ("index.html", "performance.html"):
+    for name in ("index.html", "performance.html", "journeys.html"):
         assert static.get(name).body == link.replace(b"<!-- settings port -->", b"8093"), name
     assert static.get("app.css").body == link  # the pages only
     assert StaticFiles.load(folder).get("index.html").body == link  # no port, nothing changed: the link stays /settings
@@ -2048,3 +2049,18 @@ def test_timetable_shared_read_invalidates_on_settings_change(server, monkeypatc
     store.config_path.write_text("invalid private value")
     response, body = server.request(path)
     assert response.status == 503 and b"private" not in body
+
+
+def test_journeys_page_and_timetable_obey_dashboard_access_rules(server):
+    response, body = server.request("/journeys")
+    assert response.status == 200 and body == STATIC["journeys.html"]
+    assert_secure(response)
+    day = datetime.now(server.app.settings.store.zone()).date().isoformat()
+    path = "/api/timetable/" + day
+    assert server.request(path, headers={"Sec-Fetch-Site": "cross-site"})[0].status == 403
+    for url in (path, "/journeys"):
+        assert server.request(url, host="evil.example")[0].status == 403
+        assert server.request(url, method="POST")[0].status == 405
+    server.app.dashboard_on = lambda: False
+    for url in (path, "/journeys"):
+        assert server.request(url)[0].status == 404

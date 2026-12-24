@@ -81,6 +81,10 @@ The maps load their pictures from OpenStreetMap's tile server, `tile.openstreetm
 
 The dashboard links to bustimes.org (a bus's registration) and National Rail (Delay Repay). Nothing goes to them unless you follow the link.
 
+## Saved journeys
+
+The Journeys page keeps up to 24 journeys in this browser's local storage. Each entry includes its name, destination, travel days, deadline and extra minutes. Anyone using the same browser profile can see them. Delete entries on Journeys to remove them. The dashboard server receives timetable date requests. It does not receive the saved journeys.
+
 ## Reminders in this browser
 
 Reminders stay in this browser. Tabs showing the same dashboard share them through local storage when available. Each entry keeps a departure ID, the departure description, original leave time, expiry time and whether alerts have fired. For TfL departures without a vehicle ID, it also keeps the departure description so it can tell you which prediction it lost. The dashboard clears expired reminders while open or when you next open it.

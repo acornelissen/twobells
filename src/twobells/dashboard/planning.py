@@ -164,7 +164,7 @@ def timetable(folder: Path, data: dict, now: datetime, day: date) -> dict:
     data = switched_on(data)
     shown = modes.shown(data, "dashboard")
     walk = walk_times(data)
-    result: dict = {"date": day.isoformat()}
+    result: dict = {"date": day.isoformat(), "zone": str(now.tzinfo)}
     for name, key, read in (("bus", "buses", _buses), ("metro", "metro", _metro)):
         if name not in shown:
             result[key] = _empty("off")

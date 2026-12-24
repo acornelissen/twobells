@@ -66,7 +66,7 @@ class _Page(HTMLParser):
             self.inline_script = True
 
 
-PAGES = ["index.html", "performance.html"]
+PAGES = ["index.html", "performance.html", "journeys.html"]
 
 
 def _page(name="index.html"):
@@ -105,7 +105,8 @@ def test_index_has_one_polite_live_region():
 
 def _served(url):
     """The file the server answers a same-origin URL with, per the contract."""
-    pages = {"/": "index.html", "/performance": "performance.html", "/manifest.webmanifest": "manifest.webmanifest"}
+    pages = {"/journeys": "journeys.html", "/": "index.html",
+              "/performance": "performance.html", "/manifest.webmanifest": "manifest.webmanifest"}
     if url in pages:
         return STATIC / pages[url]
     assert url.startswith("/static/"), f"unexpected path {url}"
@@ -121,7 +122,8 @@ def test_page_references_resolve(name):
             # /settings is the server's own settings area, not a file.
             if value and not value.startswith(("#", "https://")) and value != "/settings":
                 refs.append(value)
-    assert {"index.html": "/static/main.js", "performance.html": "/static/performance.js"}[name] in refs
+    assert {"journeys.html": "/static/journeys.js", "index.html": "/static/main.js",
+            "performance.html": "/static/performance.js"}[name] in refs
     for ref in refs:
         assert _served(ref).is_file(), ref
 
@@ -155,7 +157,8 @@ SETTINGS_LINK = {"class": "foot-link", "id": "settings-link", "href": "/settings
 
 def test_the_footer_links_to_the_performance_page_and_the_settings():
     # The Performance link has an id: the page hides it when the settings leave Performance out.
-    assert _footer_links("index.html") == [{"class": "foot-link", "id": "performance-link", "href": "/performance"},
+    assert _footer_links("index.html") == [{"class": "foot-link", "href": "/journeys"},
+                                           {"class": "foot-link", "id": "performance-link", "href": "/performance"},
                                            SETTINGS_LINK]
     assert ("nav", {"class": "foot-nav", "aria-label": "Other pages"}) in _part("index.html", "footer")
 
@@ -217,7 +220,7 @@ def test_the_look_picker_is_easy_to_use_by_keyboard_and_touch_and_kept_per_brows
     for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
         if ".look" in selectors or "select" in selectors:
             assert "outline" not in body, selectors
-    for name in ("main.js", "performance.js"):
+    for name in ("main.js", "performance.js", "journeys.js"):
         assert "setUpLook();" in (STATIC / name).read_text(encoding="utf-8"), name
     # A wall tablet has nothing to press: the picker is left out.
     assert "display: none" in " ".join(_css_rules(":root[data-kiosk] .look"))
@@ -280,7 +283,7 @@ def test_the_settings_link_goes_to_their_own_port_at_the_name_this_page_was_open
 
 
 def test_both_pages_point_their_settings_link():
-    for name in ("main.js", "performance.js"):
+    for name in ("main.js", "performance.js", "journeys.js"):
         js = (STATIC / name).read_text(encoding="utf-8")
         assert 'import { pointSettingsLink } from "./settingslink.js";' in js and "pointSettingsLink();" in js, name
 
@@ -6121,3 +6124,90 @@ def test_reminder_list_keeps_original_time_when_revised_and_can_remove_missing_d
     assert "237 bus to Glossop" in missing[0]["name"]
     assert "unavailable" in missing[0]["status"]
     assert removed == []
+
+
+@needs_node
+def test_timetable_groups_booked_departures_by_stop_with_coverage_notes():
+    found = run_js("""
+        import { dayView } from "./timetable.js";
+        const call = (stop, at) => ({stop, scheduled_at: "2026-04-02T" + at + ":00+01:00",
+                                   line: "237", destination: "Hyde"});
+        const data = {buses: {state: "partial", note: "Only the first 2,000 departures are listed.",
+                              rows: [call("A", "06:00"), call("B", "06:05"), call("A", "07:00")]},
+                      metro: {state: "outside", note: "Outside coverage."}};
+        console.log(JSON.stringify(dayView(data, {buses: {stops: {A: {name: "Church"}}}}).map(spoken)));
+    """)
+    assert "Only the first" in found[0]
+    assert "Church" in found[0] and "2 departures, 06:00 to 07:00" in found[0]
+    assert "Stop B" in found[0] and "06:05" in found[0]
+    assert "Outside coverage" in found[1]
+
+
+PLANNER = """
+import { options, usual, lastBuses, preference } from "./planner.js";
+const day = "2026-10-09", tomorrow = "2026-10-10";
+const at = (time, date = day) => date + "T" + time + ":00+01:00";
+const ms = time => Date.parse(at(time));
+const trip = n => n.toString(16).padStart(16, "0");
+const bus = (id, time, walk, stop = "A") => ({ trip: trip(id), line: "237", destination: "Hyde",
+  stop, scheduled_at: at(time), walk_min: walk, arrives_at: at("09:00") });
+const train = (id, time, arrival) => ({ id: trip(id), scheduled_at: at(time), walk_min: 5, destination: "Hyde",
+  arrives: arrival && { name: "Hyde", at_iso: at(arrival) } });
+const plan = preference({ destination: "hyde", buffer: 3, days: [5], by: "09:00" });
+"""
+
+
+@needs_node
+def test_last_catchable_bus_counts_the_vehicle_once_and_keeps_the_safe_leave_time():
+    found = run_js(PLANNER + """
+        const a = bus(1, "08:20", 10), b = bus(1, "08:23", 5, "B");
+        const c = bus(2, "08:10", 5);
+        const rows = options({ buses: { rows: [
+          {...b, live: true, expected_at: at("08:40")}, {...c, live: true, expected_at: at("08:06")},
+        ] } }, [{ buses: { rows: [a, b, c] } }]);
+        const [group] = lastBuses(rows, day, tomorrow, ms("07:56"), 2);
+        const [late] = lastBuses(rows, day, tomorrow, ms("08:17"), 2);
+        console.log(JSON.stringify([group.trips.map(r => [r.row.stop, (r.leave - ms("08:00"))/60000]),
+          late.trips, [...late.warnings]]));
+    """)
+    assert found[:2] == [[["B", 16], ["A", -1]], []]
+    assert "Expected 08:40" in found[2][0]
+
+
+@needs_node
+def test_last_bus_includes_night_services_and_excludes_cancelled_untracked_and_unknown_walks():
+    found = run_js(PLANNER + """
+        const night = (n, time) => ({ ...bus(n, time, 10), scheduled_at: at(time, tomorrow) });
+        const rows = options({ buses: { rows: [night(1,"00:20"), night(2,"03:00"),
+          {...night(3,"02:50"), status:"cancelled"}, {...night(4,"02:00"), ghost:true},
+          {...night(5,"01:30"), walk_min:null}] } }, []);
+        const [group] = lastBuses(rows, day, tomorrow, ms("23:55"));
+        console.log(JSON.stringify([group.trips.map(r => r.row.scheduled_at), [...group.warnings]]));
+    """)
+    assert found == [["2026-10-10T00:20:00+01:00"], ["Cancelled", "May not be running", "No walk time"]]
+
+
+@needs_node
+def test_usual_journey_ranks_express_and_alternative_and_separates_uncertain_services():
+    found = run_js(PLANNER + """
+        const rows = options({trains:{rows:[train(1,"08:15","08:59"), train(2,"08:35","08:54"),
+          train(3,"08:45",null), train(4,"08:38","09:01"), {...train(5,"08:40","08:55"),status:"cancelled"},
+          train(6,"08:07","08:47")]}, buses:{rows:[bus(9,"08:32",6)]}}, []);
+        const result = usual(rows, plan, day, ms("08:00"));
+        console.log(JSON.stringify([result.ranked.map(r => (r.leave - ms("08:00")) / 60000),
+          result.uncertain.length, result.later.length, result.issues.map(i => i.warning),
+          usual(rows,plan,tomorrow,ms("08:00"))]));
+    """)
+    assert found == [[27, 23, 7], 1, 1, ["Cancelled"], None]
+
+
+@needs_node
+def test_cancelled_call_at_the_filter_station_is_not_presented_as_a_journey():
+    found = run_js(PLANNER + """
+        const row = { ...train(7, "08:15", null), destination: "Glossop",
+          calling_points: [{ name: "Hyde", crs: "HYT", cancelled: true }] };
+        const rows = options({trains:{filter:"HYT",rows:[row]}}, []);
+        const result = usual(rows, plan, day, ms("08:00"));
+        console.log(JSON.stringify([result.ranked, result.issues.map(r => r.warning)]));
+    """)
+    assert found == [[], ["Cancelled"]]

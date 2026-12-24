@@ -69,6 +69,7 @@ function boardDate() {
 }
 
 // The board's wall-clock time now, as "07:12".
+export const boardDay = () => boardDate().toISOString().slice(0, 10);
 export const clockText = () => boardDate().toISOString().slice(11, 16);
 
 const longDayFormat = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });

@@ -45,6 +45,16 @@ Nothing on the page can change anything: it only shows, and needs no password. C
 
 The dashboard shows buses only from the BODS timetable (see [Bus times](buses.md)). If your bus times come from TransportAPI, it shows trains and the weather, with a note saying why there are no buses.
 
+## Journeys
+
+Open **Journeys** at the foot of Departures. All times use the board's clock. Leave Departures open in another tab if you want reminders to fire.
+
+- **My usual journeys** lets you save several journeys in this browser. Choose **Add journey**, give it a name, enter a destination as it appears on the board, choose the days you travel and set an arrival deadline. Allow extra minutes if you need more time to get out of the door. Each active journey shows the latest safe time to leave today and an alternative when there is one. You can edit or delete a journey here.
+- The comparison includes direct trains on the live board, including reported calling points, and buses to their final destination. A later express can beat an earlier train. Journeys without a known arrival are listed separately. A cancelled service, a bus flagged as possibly missing or a stop without a walk time cannot be the recommendation.
+- **Last one I can catch** compares buses to each destination, including night buses before 03:00 tomorrow. It counts a bus serving two of your stops once and shows the stop that lets you leave latest. You can allow extra minutes here too. Check the coverage warning if the timetable is incomplete.
+- Both comparisons subtract the walk and extra minutes from the earlier of the booked and expected departure. A later live estimate is shown separately. **Timetable only** means there is no live confirmation.
+- **Timetable by date** lists booked departures for today and the next 28 days. Pick a date, choose **Show timetable** and open a route to see its times at that stop. The page reads the saved Bus Open Data and Metrolink files. It warns about unavailable or incomplete dates, including unchecked bank holidays. It can list up to 2,000 departures per mode per day. TransportAPI and TfL have no saved timetable here.
+
 ## Performance
 
 **Performance** at the bottom of the dashboard opens a page of how your trains and buses have run over the last 7 and 28 days, today included: all of them together, then route by route (a train's destination; a bus's line and destination from one of your stops). Rail replacement buses and ferries have routes of their own, and aren't counted in the trains all together. It's at `/performance` on the dashboard's address, needs no password, and isn't on the wall tablet.

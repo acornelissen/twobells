@@ -34,7 +34,7 @@ On the dashboard's listener, everything under /settings is a fixed page
 saying where the settings are now, which asks the settings site nothing.
 The dashboard is the rest, while it is on (DashboardApp.dashboard_on): read
 only, with no password: only GET and HEAD, only files from an allowlist read
-into memory at start. Its two pages, / and /performance, are files from
+into memory at start. Its pages, /, /journeys and /performance, are files from
 it. While it is off (its view is off, the settings aren't set up or don't
 load), / goes to /settings, /healthz is still answered, and its pages,
 files and API are not found. Every response, errors included, carries the
@@ -151,7 +151,7 @@ _GONE = (ConnectionError, TimeoutError)
 VERSION_SLOT = b"<!-- version -->"
 # Where each page's link to the settings says their port, for settingslink.js, filled in at start.
 SETTINGS_PORT_SLOT = b"<!-- settings port -->"
-PAGES = ("index.html", "performance.html")
+PAGES = ("index.html", "performance.html", "journeys.html")
 
 NOT_BUILT = (
     b'<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>Departures</title></head>'
@@ -600,6 +600,8 @@ class _Handler(BaseHTTPRequestHandler):
     def _route(self, path: str) -> None:
         if path == "/":
             self._static("index.html")
+        elif path == "/journeys":
+            self._static("journeys.html")
         elif path == "/performance":
             self._static("performance.html")
         elif path == "/manifest.webmanifest":

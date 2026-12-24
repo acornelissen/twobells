@@ -221,7 +221,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json((FIXTURES / "dashboard_performance.json").read_bytes())
         if path.startswith("/api/"):  # /api/events: the page falls back to polling
             return self.send_error(404)
-        pages = {"/": "/index.html", "/performance": "/performance.html"}
+        pages = {"/": "/index.html", "/performance": "/performance.html", "/journeys": "/journeys.html"}
         self.path = pages.get(path) or path.removeprefix("/static")
         found = STATIC / self.path.lstrip("/")
         if self.scheme and found.suffix in (".css", ".html") and found.resolve().is_relative_to(STATIC) \
