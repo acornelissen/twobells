@@ -12,7 +12,8 @@ area map's buses, sampled the day before, are moved to the same morning.
 
 It listens on 127.0.0.1 only. Open http://127.0.0.1:8931/ and take the
 pictures by hand; ?kiosk gives the wall tablet's page, and /performance the
-Performance page. With --quiet the snapshot says a quiet window is on, so
+Performance page. /journeys repeats the sample morning through the day.
+With --quiet the snapshot says a quiet window is on, so
 the wall tablet's page dims to its night clock. --scheme light (or dark)
 serves the pages with that scheme's colours whatever the browser prefers,
 so the light pictures can be taken from a browser set to dark. --trams adds
@@ -47,12 +48,13 @@ import argparse
 import json
 import sys
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from email.utils import format_datetime
 from functools import partial
 from html import escape
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -83,6 +85,36 @@ def sample_snapshot() -> dict:
     for row in rest:
         row["position"] = None
     return snapshot
+
+
+def sample_timetable(snapshot: dict, day: date) -> dict:
+    """Repeat the first hour of sample calls until 23:00, keeping the
+    snapshot's trip IDs for services it already shows."""
+    start = datetime.fromisoformat(snapshot["generated_at"])
+    result = {"date": day.isoformat(), "zone": "Europe/London"}
+    for mode in ("buses", "metro"):
+        part = snapshot.get(mode) or {}
+        rows = []
+        if not part.get("live"):
+            trips = {(r["line"], r["destination"], r["stop"], r["scheduled_at"]): r.get("trip", r["id"])
+                     for r in part.get("rows", [])}
+            for call in part.get("rows", []):
+                booked = datetime.fromisoformat(call["scheduled_at"])
+                if booked.hour != start.hour:
+                    continue
+                duration = (call.get("arrives") or {}).get("minutes")
+                for hour in range(start.hour, 23):
+                    when = datetime.combine(day, booked.time(), ZoneInfo("Europe/London")).replace(hour=hour)
+                    end = when + timedelta(minutes=duration) if duration else None
+                    trip = call.get("trip", call["id"])
+                    key = (call["line"], call["destination"], call["stop"], when.isoformat())
+                    trip = trips.get(key, f"{day.toordinal():06x}{hour:02x}{trip[-8:]}")
+                    rows.append({"trip": trip, "line": call["line"], "destination": call["destination"],
+                                 "stop": call["stop"], "walk_min": call["walk_min"], "scheduled_at": when.isoformat(),
+                                 "arrives_at": end.isoformat() if end else None})
+        rows.sort(key=lambda r: r["scheduled_at"])
+        result[mode] = {"state": "ready" if rows else "off", "note": "", "rows": rows}
+    return result
 
 
 def sample_area(generated_at: str) -> dict:
@@ -213,6 +245,15 @@ class Handler(SimpleHTTPRequestHandler):
         }
         if path in answers:
             return self._json(answers[path]())
+        if path.startswith("/api/timetable/"):
+            try:
+                day = date.fromisoformat(path.removeprefix("/api/timetable/"))
+            except ValueError:
+                return self.send_error(404)
+            snapshot = json.loads(self.snapshot)
+            if not 0 <= (day - date.fromisoformat(snapshot["generated_at"][:10])).days <= 28:
+                return self.send_error(404)
+            return self._json(json.dumps(sample_timetable(snapshot, day)).encode())
         if path.startswith("/api/bus/"):
             return self._json((FIXTURES / "dashboard_bus.json").read_bytes())
         if path.startswith("/api/history/"):

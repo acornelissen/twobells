@@ -28,6 +28,8 @@ What you save replaces what's in `config.toml`, including emptying a box: cleari
 - **Keys:** each key the views on use, in one line headed by what it unlocks and saying what the Keys page says (TransportAPI's app ID and key share one line): **Saved, not tested**, **Works** or **Refused** with when it was last tested, **Not set** (with **Optional.** for a key that only adds to what works without it: where each train is, engineering works and TfL's), or **Needed for** what uses it (trains, buses, the board's buses). TfL's key shows only while London stops are set up. Keys are never shown. **Change or test keys** opens the Keys page.
 - **Shortcuts:** **Change home, station or stops** runs the whole [setup wizard](setup-wizard.md); **Change stops only** and **Change station only** start it at that step, while bus stops or a station are set up; the stops are the bus stops, and the tram stops are changed by the whole wizard or under **Tram stop codes**. **Open the dashboard**, while it runs. **Wall tablet:** the address for a [tablet on the wall](dashboard.md#wall-tablet-kiosk), made from the name you opened the settings with, on the dashboard's port, like `http://glossop.local:8090/?kiosk`. Opened on the computer itself (`localhost`), the page says to use its address on the home network instead, as a tablet can't reach `localhost`.
 
+![Missing a departure? The dashboard reached its ten-train limit and the board is outside checking times.](images/settings-diagnostics.png)
+
 The version running is at the foot of every page.
 
 ## Trains and buses
@@ -59,6 +61,8 @@ Trains and buses, and trams where they are set up, can't all be off, or there wo
 ## Board
 
 Choose **Preview** to see your edits on a sample board before saving. It uses your display size and selected look with example departures and walk times. The picture is upright regardless of mounting angle. Under it you can see how many rows fit in each section and how many are hidden. No live services are contacted and the display stays as it is. You can edit the form again and preview as often as you like. **Save changes** applies the settings.
+
+![Previewing a change from Station board to Plain. One bus row will be hidden.](images/settings-preview.png)
 
 How the board is doing is on the [Overview](#overview), under **On the board**: when trains, buses and bus positions were last fetched and whether it's checking now, the last error in words (keys are never shown), a note when bus times aren't coming from the timetable and live positions as they should (`From TransportAPI: …` or `Timetabled times only; live positions failed: …`), how many of today's TransportAPI lookups are used when bus times come from it, and when the display last redrew. **See how the board is doing**, at the top of the Board page, opens it. It's the first place to look when the board seems wrong.
 

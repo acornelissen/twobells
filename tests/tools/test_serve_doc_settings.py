@@ -8,6 +8,7 @@ import json
 import re
 import socket
 import threading
+from datetime import date
 
 import pytest
 
@@ -173,11 +174,27 @@ def test_the_wizard_api_answers_through_the_server(served):
     assert response.status == 200 and json.loads(text)["noun"] == "board"
 
 
-def test_the_dashboard_tool_serves_a_scheme_alike(tool):
-    """tools/serve_doc_dashboard.py has the same --scheme, for the dashboard's light pictures."""
+@pytest.fixture
+def dashboard():
     spec = importlib.util.spec_from_file_location("serve_doc_dashboard", ROOT / "tools" / "serve_doc_dashboard.py")
     dashboard = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(dashboard)
+    return dashboard
+
+
+def test_sample_timetable_matches_live_rows_and_follows_the_london_clock(dashboard):
+    snapshot = dashboard.sample_snapshot()
+    today = date.fromisoformat(snapshot["generated_at"][:10])
+    rows = dashboard.sample_timetable(snapshot, today)["buses"]["rows"]
+    trips = {(r["scheduled_at"], r["trip"]) for r in rows}
+    assert all((r["scheduled_at"], r["trip"]) in trips for r in snapshot["buses"]["rows"])
+    assert all("expected_at" not in r for r in rows)
+    winter = dashboard.sample_timetable(snapshot, date(2026, 11, 1))["buses"]["rows"]
+    assert winter[-1]["scheduled_at"].startswith("2026-11-01T22:")
+    assert winter[-1]["scheduled_at"].endswith("+00:00")
+
+
+def test_the_dashboard_tool_serves_a_scheme_alike(tool, dashboard):
     css = (ROOT / "src" / "twobells" / "dashboard_static" / "app.css").read_bytes()
     for scheme in ("light", "dark", None):
         assert dashboard.with_scheme(css, scheme) == tool.with_scheme(css, scheme)

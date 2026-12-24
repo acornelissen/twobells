@@ -67,6 +67,10 @@ Light, dark, the amber Dot matrix look, the white and yellow TFT look or the Spl
 
 ![The dashboard on a phone at 07:03, Leave now for the 07:09 341 bus: the Standard look, light and dark, and the amber Dot matrix look](docs/images/dashboard-looks.png)
 
+How late can you leave on Saturday and still get to Buxton by nine? Save the trip in [Journeys](docs/dashboard.md#journeys) to compare direct trains and buses, including your walk and any extra time you need. You can also check the last bus to each destination or look up bus and tram times up to 28 days ahead.
+
+![Saturday market in Buxton by 09:00, leave by 07:38 for the 61. The last 237 to Ashton leaves at 22:35.](docs/images/dashboard-journeys.png)
+
 ## The board
 
 An e-paper board needs no attention: it redraws only when what it shows changes. It comes in two looks: `sign`, an amber dot-matrix station board whose font was drawn for this project one pixel per LED, and `plain`, black on white with a red accent.
@@ -90,9 +94,10 @@ No config files to write. Give the setup wizard your postcode or address: it fin
   <img width="49%" alt="Setup step 5: walk times to Glossop station and two bus stops, each worked out along streets and paths" src="docs/images/setup-walk.png">
 </p>
 
-Everything else is on the settings site, in plain words, behind one password:
+Review changes before you save them. On a Pi, [preview the board](docs/settings.md) with sample departures to see how many rows fit. If a service is missing, open **Missing a departure?** on the settings Overview to check filters, row limits and feed updates.
 
 <img width="49%" alt="The settings site's Dashboard page: which modes of transport it lists, how many trains and buses, and position strips on or off" src="docs/images/settings-dashboard.png">
+<img width="49%" alt="A preview of the Plain look on a small display. Three trains fit, but only two of the three buses." src="docs/images/settings-preview.png">
 
 ## What it covers
 

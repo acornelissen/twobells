@@ -21,7 +21,7 @@ A Pi can run either view or both. Docker (on a NAS, say) and a desktop computer 
 ## Use it
 
 - [Reading the board](reading-the-board.md): what each line means in every look, the screen's bus and clock pages, for everyone in the house.
-- [The dashboard](dashboard.md): what's on the web page, the Performance page and Delay Repay, disruptions, a wall tablet, and station announcements.
+- [The dashboard](dashboard.md): saved journeys, last buses, timetables by date, reminders, the Performance page and Delay Repay, disruptions, a wall tablet, and station announcements.
 
 ## Install it
 
