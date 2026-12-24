@@ -1,5 +1,7 @@
 # Reading the board
 
+[Two Bells user guide](user-guide.md) · [Troubleshooting](troubleshooting.md)
+
 For everyone in the house: what each line on the board means.
 
 - [The station board look](#the-station-board-look)
@@ -218,3 +220,7 @@ On bank holidays trains and buses run a Sunday service, so the board treats them
 - **Set me up**, with the settings address (`<pi name>.local:8091/settings`; type it as shown, the browser adds `http://`; a long name wraps onto more lines on a small panel, so join them up): the app isn't set up yet. See [First run](setup-wizard.md).
 - **Board off**, with the same address: the board view is switched off on the [General page](settings.md#general) of the settings. Nothing is fetched for it until it is back on.
 - **A 6-digit code:** someone asked for one to set the settings password. It goes once it is used, or after 10 minutes.
+
+---
+
+[Board settings](settings.md#board) · [Displays](displays.md) · [Display problems](troubleshooting.md#board-and-screen) · [User guide](user-guide.md)

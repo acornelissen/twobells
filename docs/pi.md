@@ -1,5 +1,7 @@
 # Looking after a Pi
 
+[Two Bells user guide](user-guide.md) · [Troubleshooting](troubleshooting.md)
+
 What runs on a Pi, where its logs are, and how to check its keys. To install or update, see [Install on a Raspberry Pi](install-pi.md); to change what it shows, use the [settings](settings.md).
 
 - [The services](#the-services)
@@ -44,3 +46,7 @@ sudo /opt/twobells/venv/bin/twobells probe bus
 ```
 
 With TransportAPI, the bus probe uses one lookup per stop from your 30 daily lookups. With BODS, build the timetable first (see [Bus times](buses.md)). The bus probe tells you whether you're getting live estimates (an expected time and status `late`/`on_time`) or only timetabled times (`unknown`, shown as `sch` on the board). There is no probe for trams: Metrolink's come from their timetable, and TfL's key, which London's work without, is tested on the settings' Keys page.
+
+---
+
+[Troubleshooting](troubleshooting.md) · [Update a Pi](install-pi.md#updating) · [User guide](user-guide.md)

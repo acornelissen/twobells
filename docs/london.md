@@ -1,5 +1,7 @@
 # London's Underground, DLR, trams and river buses
 
+[Two Bells user guide](user-guide.md) · [Troubleshooting](troubleshooting.md)
+
 Where home is in London, the board and the dashboard can show the Underground, the DLR, London Trams, the IFS Cloud Cable Car and the river buses, live from Transport for London (TfL), in the same section as Manchester's trams (see [Tram times](trams.md)). The section is named for the stops you choose: **Underground**, **DLR**, **Trams**, **Cable car** or **River buses** when they are all of one kind, and **Metro** for a mix.
 
 - [Where the times come from](#where-the-times-come-from)
@@ -61,3 +63,7 @@ Without a key TfL allows 50 calls a minute from one internet address, which is p
 - **The dashboard** asks every 30 seconds for each stop, and every 5 minutes for the lines' status and the stations' lifts and escalators. On a Pi it is the fetch service that asks, as for every feed; in Docker and on a desktop, the dashboard itself.
 
 A board and a dashboard on four stops make about 13 calls a minute. A key raises TfL's allowance to 500 a minute, should anything else on your network use TfL too. The key goes in a header, never in an address, so no log or message can show it.
+
+---
+
+[TfL key](keys.md#transport-for-london) · [Tram times](trams.md) · [User guide](user-guide.md)

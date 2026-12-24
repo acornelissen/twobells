@@ -1,5 +1,7 @@
 # The settings
 
+[Two Bells user guide](user-guide.md) · [Troubleshooting](troubleshooting.md)
+
 Open **Settings** from the dashboard, or go straight to `/settings` on port 8091. On a Pi or a NAS, use its address on your home network. A [desktop install](desktop.md) is local to that computer unless you enable network access. It uses the next free pair of ports if 8090 and 8091 are busy. The dashboard normally uses port 8090 and links to the settings site from `/settings` there too.
 
 Sign in with the settings password. Your session ends after 12 hours of inactivity or one week after signing in, whichever comes first. Saving changes or opening a settings page directly, from a bookmark or from another settings page counts as activity. Following the dashboard's **Settings** link or leaving a tab open doesn't. When you sign in again, you return to the page you were on.
@@ -151,3 +153,7 @@ The save bar says which applies before you save.
 Turning a view off doesn't stop or disable any service. The board shows **Board off** and fetches nothing; the dashboard's address opens the settings.
 
 A few things aren't on these pages, such as the type of display and `allowed_hosts`: see [Settings by hand](configuration.md).
+
+---
+
+[First run and the setup wizard](setup-wizard.md) · [Settings by hand](configuration.md) · [Troubleshooting](troubleshooting.md) · [User guide](user-guide.md)

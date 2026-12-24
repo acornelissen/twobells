@@ -1,5 +1,7 @@
 # What leaves your home
 
+[Two Bells user guide](user-guide.md) · [Troubleshooting](troubleshooting.md)
+
 Every outside service Two Bells talks to, what each is sent, and when. [Getting your keys](keys.md) says how to get the keys, [How the web server is kept safe](security.md) how a Pi's web server is kept off the internet, and [Backing up and moving](backup.md) what is kept at home.
 
 - [In short](#in-short)
@@ -90,3 +92,7 @@ The Journeys page keeps up to 24 journeys in this browser's local storage. Each 
 ## Reminders in this browser
 
 Reminders stay in this browser. Tabs showing the same dashboard share them through local storage when available. Each entry keeps a departure ID, the departure description, original leave time, expiry time and whether alerts have fired. For TfL departures without a vehicle ID, it also keeps the departure description so it can tell you which prediction it lost. The dashboard clears expired reminders while open or when you next open it.
+
+---
+
+[How the web server is kept safe](security.md) · [Backing up and moving](backup.md) · [User guide](user-guide.md)

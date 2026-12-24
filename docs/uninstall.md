@@ -1,5 +1,7 @@
 # Removing Two Bells
 
+[Two Bells user guide](user-guide.md) · [Troubleshooting](troubleshooting.md)
+
 How to take Two Bells off a Pi, out of Docker, or off a desktop. To keep your settings, keys and history for later, [back them up](backup.md) first. [Install on a Raspberry Pi](install-pi.md), [Docker](docker.md) and [Desktop](desktop.md) say what was put there.
 
 - [Before you start](#before-you-start)
@@ -129,3 +131,7 @@ rm -rf "${XDG_STATE_HOME:-$HOME/.local/state}/twobells"
 ```
 
 If you ran it with `--state-dir`, or `config.toml` names another store, delete that folder instead. Delete any `config.toml` and `secrets.env` of your own too.
+
+---
+
+[Backing up and moving](backup.md) · [User guide](user-guide.md)

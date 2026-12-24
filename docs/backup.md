@@ -1,5 +1,7 @@
 # Backing up and moving
 
+[Two Bells user guide](user-guide.md) · [Troubleshooting](troubleshooting.md)
+
 How to back up the settings, keys and history, put them back, and move them to another machine. [Where things are kept](configuration.md#where-things-are-kept) says what the store is, and [Removing Two Bells](uninstall.md) how to take it off afterwards.
 
 - [What to keep](#what-to-keep)
@@ -157,3 +159,7 @@ Into Docker, put them in an archive of their own, then put it back with the comm
 ```
 
 Each view's settings come with them. An install leaves off a view it can't run (Docker and a desktop run only the dashboard), and on a Pi **Views** on the [General page](settings.md#general) turns the board on.
+
+---
+
+[Settings by hand](configuration.md) · [Removing Two Bells](uninstall.md) · [User guide](user-guide.md)

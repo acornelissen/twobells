@@ -1,5 +1,7 @@
 # Desktop
 
+[Two Bells user guide](user-guide.md) · [Troubleshooting](troubleshooting.md)
+
 On a Mac or a Linux laptop, the dashboard runs while you leave it running. It needs Python 3.11 or later, and its only dependency is Pillow: the Pi's extras (the Inky driver, pygame) aren't needed. Install it with [uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io/), which give it a virtual environment of its own and put the `twobells` command in `~/.local/bin`. From PyPI:
 
 ```bash
@@ -49,3 +51,7 @@ If `command -v twobells` doesn't print `~/.local/bin/twobells` (with your home f
 To keep a copy of the settings, keys and history, see [Backing up and moving](backup.md); to take it off again, [Removing Two Bells](uninstall.md#on-a-desktop).
 
 Going back to 0.1.0, which can't read the punctuality history a newer version keeps, it stops at the start. With it stopped, put back the copy kept from before, `history.sqlite3.v1` in its store, as [Going back to an older release](configuration.md#going-back-to-an-older-release) says.
+
+---
+
+[First run and the setup wizard](setup-wizard.md) · [The dashboard](dashboard.md) · [User guide](user-guide.md)

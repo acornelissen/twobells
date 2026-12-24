@@ -1,5 +1,7 @@
 # Displays
 
+[Two Bells user guide](user-guide.md) · [Troubleshooting](troubleshooting.md)
+
 What each display can do, and how to set it up on a Pi. What the board shows on each is in [Reading the board](reading-the-board.md). The Inky pHAT has been run on the real panel, and the 11.3" bar screen on a Pi 4 with Raspberry Pi OS Trixie; the others are tested in software, as the app draws them, and not yet on the hardware.
 
 - [Choosing a display](#choosing-a-display)
@@ -68,3 +70,7 @@ Screen only, and off unless you choose it: tick **Announcements** under **What t
 - **Sound:** the screen's service is in the `audio` group, for `/dev/snd`, and nothing more. Set which output the Pi uses with `sudo raspi-config` (System Options, Audio), and the volume with `alsamixer`.
 
 Not yet tried on a real Pi with a speaker.
+
+---
+
+[Install on a Raspberry Pi](install-pi.md) · [Reading the board](reading-the-board.md) · [Board settings](settings.md#board) · [User guide](user-guide.md)

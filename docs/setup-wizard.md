@@ -1,5 +1,9 @@
 # First run and the setup wizard
 
+[Two Bells user guide](user-guide.md) · [Troubleshooting](troubleshooting.md)
+
+[First setup](#claim-the-settings) · [Walk through the steps](#the-steps) · [Change existing stops](#running-it-again)
+
 Until it is set up, the board shows **Set me up** and the settings address, and the dashboard's address opens the settings. No `config.toml` is needed: the wizard saves everything for you.
 
 ## Claim the settings
@@ -44,3 +48,7 @@ On a Pi, the wizard's lookups, key tests and bus company search run in a separat
 Until it is set up, the board never fails and restarts: the e-paper timer draws the page once and leaves it, and the screen keeps it up, checking every few seconds whether setup has finished. Either way, the board shows departures within a minute of being set up (a screen restarts itself first, which takes about 10 seconds).
 
 To set it up without the wizard, see [Settings by hand](configuration.md#without-the-wizard).
+
+---
+
+[Getting your keys](keys.md) · [The settings](settings.md) · [Troubleshooting](troubleshooting.md) · [User guide](user-guide.md)

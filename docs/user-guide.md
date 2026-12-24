@@ -1,59 +1,51 @@
 # Two Bells user guide
 
-Two Bells works out when to leave home for your train, bus or tram. The [board](reading-the-board.md) shows departures on e-paper or HDMI. The [dashboard](dashboard.md) runs in a browser on your phone or computer.
+[Project home](../README.md) · [Install](#install-it) · [Set up](#set-it-up) · [Use](#use-it) · [Coverage](#where-it-works) · [Troubleshoot](troubleshooting.md) · [Update](#look-after-it)
 
-**New here?** [Choose an install](#install-it), then [set up your stops](setup-wizard.md). If you already have Two Bells, [check what changed](../CHANGELOG.md) or [find an update guide](#look-after-it).
-
-![Dashboard at Manchester Piccadilly with a reminder for the airport train, bus times and a rain forecast. Times are illustrative.](images/dashboard-piccadilly-light.png)
-
-## Where it works
-
-- **Trains:** anywhere in Great Britain. Times come from National Rail (Darwin).
-- **Buses:** The Bus Open Data Service (BODS) supplies timetables and live positions in England. The Pi board can also use [TransportAPI](buses.md#transportapi-as-a-stand-in) where it has coverage outside England.
-- **Trams:** Manchester's Metrolink, from TfGM's timetable: booked times only.
-- **London:** the Underground, DLR, trams, cable car and river buses, live from TfL.
-- **Rain warning:** anywhere. The forecast comes from Open-Meteo.
-- **Bank holidays:** England and Wales, Scotland, or Northern Ireland, from GOV.UK.
-
-## Use it
-
-- [Reading the board](reading-the-board.md): what each line means in every look, the quiet platform and the HDMI bus and clock pages.
-- [The dashboard](dashboard.md): saved journeys, last buses, timetables by date, reminders, the Performance page and Delay Repay, disruptions, a wall tablet, and station announcements.
+Two Bells shows local departures and works out when to leave home. **New here?** Choose where to run it, then follow the [setup wizard](setup-wizard.md).
 
 ## Install it
 
-- [On a Raspberry Pi](install-pi.md), for the board, the dashboard or both.
-- [In Docker](docker.md), on a NAS or any always-on computer, for the dashboard.
-- [On a desktop](desktop.md) (a Mac or a Linux laptop), for the dashboard while it's running.
+| I want to… | Start here |
+| --- | --- |
+| Put a departure board by the door | [Choose a display](displays.md#choosing-a-display) · [Install on a Raspberry Pi](install-pi.md) |
+| Run the dashboard on a NAS or server | [Docker](docker.md) · [Synology](docker.md#synology-container-manager) · [QNAP](docker.md#qnap-container-station) · [Unraid](docker.md#unraid) · [TrueNAS](docker.md#truenas-scale) |
+| Try the dashboard on my computer | [Mac or Linux desktop](desktop.md) |
 
-## First run
-
-- [First run and the setup wizard](setup-wizard.md): claim the settings and find your station, stops and walk times. No `config.toml` is needed.
-- [Getting your keys](keys.md): the free keys for trains and buses (BODS, or TransportAPI on the board only), and the optional ones for where each train is (Service Details), engineering works (Knowledgebase Incidents) and TfL, step by step.
+A Pi can run the board, the dashboard or both. Docker and desktop installs run the dashboard.
 
 ## Set it up
 
-- [The settings](settings.md): the Overview, Trains and buses, Board, Dashboard, Keys and General pages, with What to show and Scrolling text.
-- [Password and reset codes](password.md): claiming the settings, a forgotten password, and why sign-in can refuse.
-- [Bus times](buses.md): the BODS timetable, live positions, and TransportAPI as a stand-in.
-- [Tram times](trams.md): Manchester's Metrolink, from TfGM's timetable.
-- [London](london.md): the Underground, DLR, trams, cable car and river buses, live from TfL.
-- [Displays](displays.md): choosing and setting up a display, the screen's bus position page, and its station announcements.
-- [Settings by hand](configuration.md): `config.toml`, where things are kept and going back to an older release, what each view shows, [Modes of transport](configuration.md#modes-of-transport) (how many each display has room for), the rain warning, bank holidays and scrolling text.
+1. [Claim the settings](setup-wizard.md#claim-the-settings) with the code on your board or in the log.
+2. [Find your station and stops](setup-wizard.md#the-steps) and check the walk times.
+3. [Get the keys you need](keys.md#which-keys-you-need), choose what to show and save.
+
+To change things later, open [Settings](settings.md). You can [change stops](setup-wizard.md#running-it-again), [preview the board](settings.md#board) or [customise the dashboard](settings.md#dashboard).
+
+## Use it
+
+- **[Read the board](reading-the-board.md)** to check platforms, delays and when to leave. [Explore the HDMI pages](reading-the-board.md#the-hdmi-screen).
+- **[Open the dashboard](dashboard.md)** to track departures, [plan a journey](dashboard.md#journeys), [check punctuality](dashboard.md#performance) or [set up a wall tablet](dashboard.md#wall-tablet-kiosk). [See a sample dashboard](images/dashboard-piccadilly-light.png).
+
+## Where it works
+
+- **Trains across Great Britain** use [National Rail Darwin](keys.md#rail-data-marketplace-live-departure-board).
+- **[Buses in England](buses.md)** use BODS timetables and live positions. The Pi board can also use [TransportAPI](buses.md#transportapi-as-a-stand-in) where it has coverage outside England.
+- **[Manchester Metrolink](trams.md)** shows scheduled times from TfGM.
+- **[London](london.md)** has live Underground, DLR, tram, cable car and river bus times from TfL.
+
+## Get help
+
+- [Missing or outdated departures](troubleshooting.md#missing-or-outdated-departures) · [Blank or incorrect display](troubleshooting.md#board-and-screen) · [Dashboard problems](troubleshooting.md#dashboard)
+- [Forgotten password](password.md) · [Settings won’t open](troubleshooting.md#settings-and-sign-in) · [All troubleshooting](troubleshooting.md)
 
 ## Look after it
 
-- Updating: [on a Pi](install-pi.md#updating), [in Docker](docker.md#updating) or [on a desktop](desktop.md#updating). What changed in each release is in the [changelog](../CHANGELOG.md).
-- [Looking after a Pi](pi.md): its services, logs, and checking the keys.
-- [How the web server is kept safe](security.md): the home-network checks, the addresses it answers to, the Pi's network guard and the fetch service. To report a vulnerability, see [SECURITY.md](../SECURITY.md).
-- [What leaves your home](privacy.md): every outside service each install talks to, and what it sends.
-- [Backing up or moving the settings, keys and history](backup.md).
-- [Removing Two Bells from a Pi, Docker or a desktop](uninstall.md).
-- [Commands](commands.md): every `twobells` command and its options.
-- [Troubleshooting](troubleshooting.md): what you see, the likely cause and what to do, and how to log an HDMI screen's timings.
+- **Update** on a [Pi](install-pi.md#updating), in [Docker](docker.md#updating) or on a [desktop](desktop.md#updating). [See what changed](../CHANGELOG.md).
+- [Back up or move your installation](backup.md) · [Remove Two Bells](uninstall.md)
+- [Check Pi services and logs](pi.md) · [Edit config.toml](configuration.md) · [Command reference](commands.md)
+- [What leaves your home](privacy.md) · [Network protection](security.md) · [Report a vulnerability](../SECURITY.md)
 
 ## For developers
 
-- [Contributing](../CONTRIBUTING.md): setting up, the checks, the emulator and releases.
-- [Architecture](architecture.md): how the code is laid out.
-- [Dashboard API](dashboard-api.md): the JSON and SSE contract between the server and the dashboard page.
+[Contributing](../CONTRIBUTING.md) · [Architecture](architecture.md) · [Dashboard API](dashboard-api.md)

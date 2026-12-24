@@ -1,5 +1,7 @@
 # Architecture
 
+[Two Bells user guide](user-guide.md) · [Troubleshooting](troubleshooting.md)
+
 How the code is laid out. To set up and run the checks, see [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 One install is one app with two views of the same departures: the **board** (e-paper or an HDMI screen on a Pi) and the **dashboard** (a web page). `[app] views` says which are on. `settings/installs.py` says what each install (`pi`, `docker`, `desktop`) offers; every difference between installs belongs in its table.
@@ -52,3 +54,7 @@ To add a provider, implement `fetch() -> list[Departure]` with a `name` and add 
 - **`tools/`:** building the setup data, fonts, the dot font and the board pictures in `docs/images/` (`build_doc_images.py`, from the made-up mornings in `doc_scenes.py`), and serving the dashboard and the settings site on sample data for the screenshots there (`serve_doc_dashboard.py`, `serve_doc_settings.py`).
 - **`.github/workflows/`:** CI, the tagged release (PyPI, the signed GHCR image, the signed Pi tarball; see [Releases](../CONTRIBUTING.md#releases)), and a monthly rebuild of the setup data from NaPTAN, proposed as a pull request (`data.yml`). `.github/dependabot.yml` proposes updates to the workflows', requirement files' and `uv.lock`'s pins each week.
 - **The dashboard's API** between the server and its page is read-only JSON and SSE, specified in [Dashboard API](dashboard-api.md); the page runs under a strict CSP.
+
+---
+
+[Dashboard API](dashboard-api.md) · [Commands](commands.md) · [User guide](user-guide.md)

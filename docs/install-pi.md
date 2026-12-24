@@ -1,5 +1,7 @@
 # Install on a Raspberry Pi
 
+[Two Bells user guide](user-guide.md) · [Troubleshooting](troubleshooting.md)
+
 A Pi runs the board, the dashboard, or both. For the dashboard alone, [Docker](docker.md) or a [desktop](desktop.md) is also fine.
 
 - [What you need](#what-you-need)
@@ -150,3 +152,7 @@ sudo systemctl try-restart twobells-web.service twobells-screen.service
 ```
 
 That puts back the code only: the systemd units stay the newer release's. Both links then point to the same release, and the next update keeps it as the one before.
+
+---
+
+[First run and the setup wizard](setup-wizard.md) · [Displays](displays.md) · [Looking after a Pi](pi.md) · [User guide](user-guide.md)

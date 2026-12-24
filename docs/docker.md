@@ -1,5 +1,7 @@
 # Docker
 
+[Two Bells user guide](user-guide.md) · [Troubleshooting](troubleshooting.md)
+
 The dashboard and its settings in one container, `twobells`, each on a port of its own, on a NAS or any always-on computer. The container runs as an unprivileged user (uid 10001) with a read-only system, keeps its data in the `twobells-data` volume, and restarts by itself.
 
 There are two ways to run it:
@@ -222,3 +224,7 @@ To update with `docker run`: check the new version, then `docker rm -f twobells`
 - Podman doesn't start containers at boot by itself. Use a Quadlet (systemd) unit for that, as Podman's documentation describes.
 
 Codes and errors are in `docker logs twobells` (or `podman logs twobells`).
+
+---
+
+[First run and the setup wizard](setup-wizard.md) · [Password and reset codes](password.md) · [Backing up and moving](backup.md) · [User guide](user-guide.md)

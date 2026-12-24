@@ -1,5 +1,7 @@
 # Commands
 
+[Two Bells user guide](user-guide.md) · [Troubleshooting](troubleshooting.md)
+
 `twobells <command> --help` lists every option, and `twobells --version` prints the version. On a Pi, the app is `/opt/twobells/venv/bin/twobells`; run it as the `twobells` user for commands that write to the store (`sudo -u twobells …`).
 
 All commands except `demo` and `query` accept `--config FILE` and `--secrets FILE`. The default paths are `/etc/twobells/config.toml` and `/etc/twobells/secrets.env`. Both files are optional.
@@ -19,3 +21,7 @@ All commands except `demo` and `query` accept `--config FILE` and `--secrets FIL
 `query`, left out of `twobells --help`, is for `install.sh` and `update.sh`: it prints which views are on (`views`), the display `config.toml` names (`display`), or whether a view that is on needs a timetable built (`needs-timetable`), from the settings in force, without reading any keys. It accepts `--config FILE`, `--state-dir DIR` and `--install pi` (the default), `docker` or `desktop`.
 
 The Pi's logs, and the command that builds the bus and tram timetables now, are in [Looking after a Pi](pi.md#logs).
+
+---
+
+[Settings by hand](configuration.md) · [Looking after a Pi](pi.md) · [User guide](user-guide.md)

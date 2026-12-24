@@ -1,5 +1,7 @@
 # Settings by hand
 
+[Two Bells user guide](user-guide.md) · [Troubleshooting](troubleshooting.md)
+
 The [setup wizard](setup-wizard.md) and the [settings](settings.md) cover nearly everything, and no `config.toml` is needed. This page is for what they don't cover, and for setting things up by hand. `examples/config.example.toml` in the repo lists every setting, with notes.
 
 - [What only config.toml sets](#what-only-configtoml-sets)
@@ -181,3 +183,7 @@ Dates come from GOV.UK, which lists England and Wales, Scotland, and Northern Ir
 ## Scrolling text
 
 `scrolling = true`, the default, scrolls text too long for its line on the dashboard and on a board's HDMI screen; `scrolling = false` cuts it short with `…`. It is **Scrolling text** on the [General page](settings.md#general) of the settings, which says what scrolls.
+
+---
+
+[The settings](settings.md) · [Commands](commands.md) · [Backing up and moving](backup.md) · [User guide](user-guide.md)

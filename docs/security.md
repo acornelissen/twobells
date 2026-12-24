@@ -1,5 +1,7 @@
 # How the web server is kept safe
 
+[Two Bells user guide](user-guide.md) · [Troubleshooting](troubleshooting.md)
+
 What protects the settings site and the dashboard, and, on a Pi, what keeps the web server off the internet. To report a vulnerability, see [SECURITY.md](../SECURITY.md). [What leaves your home](privacy.md) says what each install sends out, and to where.
 
 - [On every install](#on-every-install)
@@ -81,3 +83,7 @@ On a Pi, the web server's internet work runs in a separate service, `twobells-fe
 - **Priority:** the bus company search runs at a lower priority than everything else, so the board and the wizard's other lookups stay quick while it works.
 
 In Docker and on a desktop, the lookups run in the server itself.
+
+---
+
+[Looking after a Pi](pi.md) · [What leaves your home](privacy.md) · [User guide](user-guide.md)

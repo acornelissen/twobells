@@ -1,5 +1,7 @@
 # Tram times
 
+[Two Bells user guide](user-guide.md) · [Troubleshooting](troubleshooting.md)
+
 The board and the dashboard can show Manchester's Metrolink trams too, wherever home is, in a section of their own called **Trams**. London's Underground, DLR, trams, cable car and river buses come live from TfL in the same section instead: see [London](london.md).
 
 - [Where tram times come from](#where-tram-times-come-from)
@@ -54,3 +56,7 @@ A stop's code is `9400ZZMA` and its three letters, as NaPTAN has it; `src/twobel
 - **On the dashboard:** a **Trams** section with each tram's time marked "sched.", its line (like "Blue Line") under the destination, its stop where there are several, and when to leave. Next to catch takes trams as it does buses known only from the timetable, saying **Timetable only**, while **Trams** is ticked for it under **What to show**. A tram's sheet has its line, stop, booked time and leave time, and says why there is no expected time. See [The dashboard](dashboard.md#whats-on-it).
 
 ![The dashboard's Trams section, 3 minutes' walk from Piccadilly: the 07:05 to Altrincham on the Purple Line with Go now, the 07:08 to Bury, a replacement bus to Etihad Campus at 07:11, and two more, each time marked sched. and each with when to leave](images/dashboard-trams.png)
+
+---
+
+[First run and the setup wizard](setup-wizard.md) · [London's Underground, DLR, trams and river buses](london.md) · [User guide](user-guide.md)

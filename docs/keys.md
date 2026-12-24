@@ -1,5 +1,7 @@
 # Getting your keys
 
+[Two Bells user guide](user-guide.md) · [Troubleshooting](troubleshooting.md)
+
 The board and the dashboard get train and bus times from a few free online services. Some of them want to know who's asking, so they give you a key: a long string of letters and numbers that you paste into the settings. This guide covers every key, step by step.
 
 Checked: October 2026. The services change their websites from time to time, so a button may have moved or been renamed; the steps should still be close.
@@ -367,3 +369,7 @@ Replace a key when it stops working, when you've made a new one, or if it might 
    - On a desktop: it notices the changed file and starts again by itself within a few seconds.
    - In Docker, built from source: in **Container Manager**, choose the project, then **Action**, then **Build** (or `docker compose up -d --build`). From the published image: `docker compose up -d` in its folder. Just restarting the container doesn't read `secrets.env` again.
 4. **Check it works**, with the check from that key's section above.
+
+---
+
+[First run and the setup wizard](setup-wizard.md) · [Manage keys](settings.md#keys) · [User guide](user-guide.md)

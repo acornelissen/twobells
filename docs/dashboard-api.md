@@ -1,5 +1,11 @@
 # Dashboard API
 
+[Two Bells user guide](user-guide.md) · [Troubleshooting](troubleshooting.md)
+
+**Endpoints** · [Snapshot](#get-apisnapshot) · [Events](#get-apievents) · [Bus](#get-apibusid) · [Area](#get-apiarea) · [History](#get-apihistoryid) · [Timetable](#get-apitimetableyyyy-mm-dd) · [Performance](#get-apiperformance) · [Health](#get-healthz)
+
+**Reference** · [Disruptions](#snapshot-disruptions) · [Timetable changes](#snapshot-timetable_changes) · [Static files](#static-files) · [Access rules](#access-rules-every-request) · [Security headers](#security-headers-every-response-while-the-dashboard-is-on)
+
 The contract between the dashboard's server (`twobells serve`, on every install) and its browser front end. Everything is read-only: GET and HEAD only.
 
 The settings site is on a port of its own (8091), another origin, and not part of this API. On this port, everything under `/settings` answers GET and HEAD with one fixed page saying where the settings are, with no script, reading no cookie and setting none, and any other method with 405, its body unread. The settings site has its own pages, cookies (`settings_session`, `settings_form`, both `Path=/settings`) and headers (`form-action 'self'`, and `script-src 'self'` only for the setup wizard under `/settings/setup/` and for `/settings/settings.js` on a signed-in visitor's settings pages). Nothing here changes because of it.
@@ -554,3 +560,7 @@ The area map: every live bus on our lines around our stops, from the bus poller'
 - `stops` are our stops that have a position, by label.
 - `routes`: for each line and destination, `path`: the road through the positioned stops of its longest journey, in order, as `[lat, lon]` pairs (at least two, every stop among them), as for `/api/bus/<id>`: straight between stops the timetable has no road for. At most 40. Only journeys calling at your stops are drawn, not those kept only to find an inbound bus.
 - **On the page:** "Around here" has an **Area map** button opening a dialog with the map (line numbers on the bus markers, words in the popups), real zoom and "Show the whole area" buttons, the OpenStreetMap credit, and the same buses listed in words, each with a "Show on map" button. It also lists the stations on the train line in order, from the rows' calling points (and `previous_points`), with each train that has a `position` placed at or between stations, in words.
+
+---
+
+[Architecture](architecture.md) · [The dashboard](dashboard.md) · [User guide](user-guide.md)
