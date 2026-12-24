@@ -4,6 +4,33 @@ Notable changes to this project. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-24
+
+**Upgrading from 0.7.0 or earlier** automatically rebuilds the bus timetable to check where passengers can board. Until it finishes, the dashboard waits for bus times and the board can use TransportAPI if configured. Check **Your place** on the settings Overview for progress. Bus punctuality history starts afresh for each physical stop. Old records kept by label expire on the usual schedule.
+
+### Added
+
+- Save named journeys in this browser. Compare direct trains and buses against an arrival deadline, with the walk and any extra minutes included.
+- Find the last bus you can catch to each destination and an earlier option. A reported delay never makes the recommended leave time later than the booked departure allows.
+- Browse local bus and Metrolink timetables for today and the next 28 days, with warnings for incomplete coverage.
+- Open **Reminders** on Departures to check changed leave times, cancellations and lost tracking, or remove an alert.
+- Preview a sample board at your display size and see how many rows fit. Review changes in settings and setup before saving.
+- Check **Missing a departure?** in settings for filters, exclusions, row limits and feed updates.
+- Optionally pause HDMI page rotation from five minutes before you need to leave until departure, and for two minutes after a platform change.
+
+### Fixed
+
+- Bus times respect boarding restrictions at adjoining route segments. Instructions for an individual journey take priority over the general route.
+- Slow train detail requests no longer hold up the main train feed. Outdated lookups and superseded dashboard updates are discarded.
+- London reminders without vehicle IDs follow only a single clear match. Distinct vehicles keep separate predictions.
+- The board drops removed modes and stale data when sources change. Hidden pages avoid unnecessary redraws and old departures are no longer announced.
+- Setup keeps saved tram stops and walks when a lookup fails. Settings report the board feeds actually in use.
+- The backup guide restores into an empty store and keeps a rollback copy.
+
+### Changed
+
+- Refreshed the NaPTAN setup data, updated Inky to 2.7.1 on the Pi and updated the container's time zone data.
+
 ## [0.7.0] - 2026-11-26
 
 A stop code box in the setup wizard for bus stops further from home, and more of the board's checks kept at their usual pace on an SD card that can't be written.
@@ -367,7 +394,8 @@ The first release.
 - A network guard for the Pi's web server: nftables rules for it alone (`deploy/pi/twobells-web.nft`), loaded at boot by `twobells-guard.service` and matching the server by the cgroup systemd puts in their set (`NFTSet=`, systemd 254 or later, so Raspberry Pi OS Trixie on a Pi Zero or Pi 1), that keep it from connecting out to the internet and keep port 8090 to the home network. They back up the unit's systemd IP firewall, which a Pi Zero's kernel can't apply ("Preparation of BPF allow maps failed"). `install.sh` and `update.sh` install `nftables`. The server checks at start whether it can connect out, warns in its log if it can, and the settings' Overview shows **Network guard**: On, Off (a problem) or Can't tell.
 - A wall-tablet mode for the dashboard at `/?kiosk`: one screen with no controls, the station-board look by default, a shift of a pixel or two every few minutes against burn-in, dimmed in quiet hours, a large banner when the times stop updating, and a reload at 03:30.
 
-[Unreleased]: https://github.com/acornelissen/twobells/compare/v0.7.0...main
+[Unreleased]: https://github.com/acornelissen/twobells/compare/v0.8.0...main
+[0.8.0]: https://github.com/acornelissen/twobells/releases/tag/v0.8.0
 [0.7.0]: https://github.com/acornelissen/twobells/releases/tag/v0.7.0
 [0.6.0]: https://github.com/acornelissen/twobells/releases/tag/v0.6.0
 [0.5.3]: https://github.com/acornelissen/twobells/releases/tag/v0.5.3
