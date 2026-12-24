@@ -12,7 +12,7 @@ draws each dot as a block of pixels, with a dark gap between LEDs once there is 
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 
 from PIL import Image, ImageDraw
 
@@ -29,6 +29,7 @@ from .panel import (
     STRIP_COLUMN_MIN_WIDTH,
     Panel,
 )
+from .platform_scene import PLATFORM_HEIGHT, draw_platform
 from .render import HEIGHT, WIDTH, Palette, apply_preview, fit_text, note_text, share_out
 from .route import RouteView
 from .scroll import Frame, Scroll, frame_of
@@ -69,6 +70,7 @@ class Item:
     # the whole text scrolls. None for text drawn as it is.
     box: int | None = None
     sub: bool = False  # a screen's line under a row, in the subtitle font
+    scale: int = 1  # the big clock on a quiet screen
 
 
 def _font(small: bool = False, sub: bool = False) -> tuple[DotFont, int]:
@@ -81,7 +83,8 @@ def _font(small: bool = False, sub: bool = False) -> tuple[DotFont, int]:
 def item_size(item: Item) -> tuple[int, int]:
     """How much room an item takes: its text's, or a scrolling item's box."""
     font, height = _font(item.small, item.sub)
-    return (font.getlength(item.text) if item.box is None else item.box), height
+    width = font.getlength(item.text) if item.box is None else item.box
+    return width * item.scale, height * item.scale
 
 
 # On a screen wide enough, where each train or bus is: after the destination,
@@ -155,6 +158,7 @@ class SignLayout:
     live: bool = False
     scroll: bool = True
     limits: dict[str, int] = field(default_factory=dict)
+    platform_top: int | None = None
 
     @property
     def scrolls(self) -> bool:
@@ -332,9 +336,6 @@ def _trains(layout: SignLayout, section: Section, y: int, width: int, columns: _
     out rather than run into the bottom line."""
     time_x, dest_x = _TIME_X, _train_dest_x(section)
     rows = section.rows[:most]
-    if not rows:
-        layout.add(MARGIN, y, section.empty_text)
-        return y + _LINE
     leave_for = section.leave_for or 0
     # The lines under a row: a screen's subtitles, e-paper's full size.
     sub = layout.live
@@ -380,9 +381,6 @@ def _trains(layout: SignLayout, section: Section, y: int, width: int, columns: _
 def _buses(layout: SignLayout, section: Section, y: int, bottom: int, width: int, columns: _Columns,
            strip_x: float | None, most: int | None = None) -> int:
     rows = list(section.rows[:most])
-    if not rows:
-        layout.add(MARGIN, y, section.empty_text)
-        return y + _LINE
     lead_end = strip_x - _WHERE_GAP if strip_x is not None else columns.end - _COL_GAP
     stop_x, names_w, dest_x = _bus_lead(section, width, layout.live, lead_end)
     for row in rows:
@@ -410,7 +408,7 @@ def _buses(layout: SignLayout, section: Section, y: int, bottom: int, width: int
     return y
 
 
-def _footer(layout: SignLayout, view: BoardView, width: int, height: int) -> None:
+def _footer(layout: SignLayout, view: BoardView, width: int, height: int, big_clock: bool = False) -> None:
     y = height - TINY_HEIGHT - 1
     # Each by its section's heading, as London's metro is "Underground" or
     # "DLR": the small print draws it in capitals.
@@ -425,19 +423,24 @@ def _footer(layout: SignLayout, view: BoardView, width: int, height: int) -> Non
         # A screen keeps its clock on the bottom line, moved to the right, and
         # shows the notice (or rain warning, or last bus) in the room left of
         # it, scrolling if it is too long for it.
+        line_y = height - GLYPH_H - 1
         clock_x = free_end - _w(view.clock)
-        layout.add(clock_x, height - GLYPH_H - 1, view.clock)
-        note_end, shown = clock_x - _COL_GAP, view
+        note_end = free_end
+        if not big_clock:
+            layout.add(clock_x, line_y, view.clock)
+            note_end = clock_x - _COL_GAP
+        note = note_text(view) or ""
         if view.notice and view.rain and width >= NOTES_SIDE_BY_SIDE_MIN_WIDTH:
-            # Wide enough for both: the rain warning, steady, left of the
-            # clock, and the notice in its own space.
-            rain_x = clock_x - _NOTES_GAP - _w(view.rain)
-            layout.add(rain_x, height - GLYPH_H - 1, view.rain)
-            note_end, shown = rain_x - _NOTES_GAP, replace(view, rain=None)
-        layout.fit(MARGIN, height - GLYPH_H - 1, note_text(shown) or "", note_end - MARGIN)
+            rain_x = free_end - _w(view.rain) if big_clock else clock_x - _NOTES_GAP - _w(view.rain)
+            layout.add(rain_x, line_y, view.rain)
+            note_end = rain_x - _NOTES_GAP
+        elif big_clock and _w(note) <= width - 2 * MARGIN:
+            layout.add((width - _w(note)) // 2, line_y, note)
+            return
+        layout.fit(MARGIN, line_y, note, note_end - MARGIN)
     elif view.clock:
-        # A screen shows the time centred along the bottom, like a station clock.
-        layout.add((width - _w(view.clock)) // 2, height - GLYPH_H - 1, view.clock)
+        if not big_clock:
+            layout.add((width - _w(view.clock)) // 2, height - GLYPH_H - 1, view.clock)
     elif note_text(view):
         # The notice (or rain warning) on the left, cut short if it must be,
         # keeping "Updated" on the right: e-paper keeps its last image if the
@@ -511,6 +514,36 @@ def _row_counts(wants: list[int], height: Callable[[int, int], int], bottom: int
     return counts
 
 
+def _empty_message(section: Section) -> str | None:
+    """None for a quiet service. Keep source instructions such as a missing rail key."""
+    if section.mode != "metro" and section.empty_text != mode_list.mode(section.mode).empty:
+        return section.empty_text
+    if section.stale:
+        return f"{section.label}: times unavailable"
+    return None
+
+
+def _quiet_board(layout: SignLayout, view: BoardView, width: int, height: int, footer_y: int) -> None:
+    """One scene and one message across the board. E-paper keeps its update stamp."""
+    big_clock = view.clock is not None and view.empty_state == "clock"
+    has_footer = not big_clock or bool(note_text(view))
+    bottom = footer_y - 8 if has_footer else height
+    if has_footer:
+        layout.rules.append(bottom)
+    # Centre the scene and its caption together above the bottom line.
+    scale = 5
+    scene_height = GLYPH_H * scale if big_clock else PLATFORM_HEIGHT
+    top = (bottom - scene_height - 10 - GLYPH_H) // 2
+    if big_clock and view.clock:
+        x = (width - scale * _w(view.clock)) // 2
+        layout.items.append(Item(x, top, view.clock, scale=scale))
+    else:
+        layout.platform_top = top
+    caption = "No upcoming departures"
+    layout.add((width - _w(caption)) // 2, top + scene_height + 10, caption)
+    _footer(layout, view, width, height, big_clock)
+
+
 def sign_layout(view: BoardView, width: int = WIDTH, height: int = HEIGHT) -> SignLayout:
     """Places the text on a board `width` x `height` dots: each mode's
     section, a dotted rule between each and the next, and the bottom line,
@@ -545,6 +578,15 @@ def sign_layout(view: BoardView, width: int = WIDTH, height: int = HEIGHT) -> Si
     footer_rule = bool(counts) and _fits([section_height(i, c) for i, c in enumerate(counts)], ruled)
     bottom = ruled if footer_rule else footer_y - 2
     layout.limits = {s.mode: count for s, count in zip(sections, counts, strict=True)}
+    if sections and all(not s.rows and _empty_message(s) is None for s in sections):
+        _quiet_board(layout, view, width, height, footer_y)
+        return layout
+    # Give an empty line breathing room only where no departure would be lost.
+    empty_count = sum(not s.rows for s in sections)
+    padding = 0
+    if empty_count:
+        used = _TOP + sum(section_height(i, c) for i, c in enumerate(counts)) + (len(counts) - 1) * _BETWEEN
+        padding = min(5, max(0, bottom - used) // (2 * empty_count))
     strip_xs = _strip_columns(view, columns, width, counts)
     y = _TOP
     for index, (section, cols, count, strip_x) in enumerate(zip(sections, columns, counts, strip_xs, strict=True)):
@@ -552,7 +594,15 @@ def sign_layout(view: BoardView, width: int = WIDTH, height: int = HEIGHT) -> Si
             rule = y + _ABOVE_RULE - 2  # each line already carries 2 dots of leading
             layout.rules.append(rule)
             y = rule + _BELOW_RULE
-        if section.kind == "train":
+        if not section.rows:
+            message = _empty_message(section)
+            if message is None:
+                mode = mode_list.mode(section.mode)
+                message = (f"No upcoming {mode.noun}" if section.label == mode.label
+                           else f"{section.label}: no upcoming departures")
+            layout.fit(max(MARGIN, (width - _w(message)) // 2), y + padding, message, width - 2 * MARGIN)
+            y += _LINE + 2 * padding
+        elif section.kind == "train":
             y = _trains(layout, section, y, width, cols, strip_x, count, bottom, section.mode == calling_for)
         else:
             y = _buses(layout, section, y, bottom, width, cols, strip_x, count)
@@ -590,8 +640,14 @@ def sign_frame(view: BoardView, palette: Palette, panel: Panel = PHAT) -> Frame:
         draw.rectangle(band, fill=ink)
     for y in layout.rules:
         draw.point([(x, y) for x in range(MARGIN, width - MARGIN, 2)], fill=ink)
+    if layout.platform_top is not None:
+        draw_platform(draw, width, layout.platform_top, ink)
     for item in layout.items:
-        if item.box is None:
+        if item.scale > 1:
+            mask = Image.new("L", (_w(item.text), GLYPH_H))
+            _FONT.draw(ImageDraw.Draw(mask), (0, 0), item.text, fill=255)
+            image.paste(ink, (int(item.x), item.y), mask.resize(item_size(item), Image.Resampling.NEAREST))
+        elif item.box is None:
             font = _font(item.small, item.sub)[0]
             font.draw(draw, (item.x, item.y), item.text, fill=palette.black if item.inverted else ink)
     for mark in layout.strips:

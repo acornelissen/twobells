@@ -85,6 +85,8 @@ rotate = 0
 # HDMI only. Keep departures in view from 5 minutes before you need to leave
 # until departure, and for 2 minutes after a platform change.
 # pause_pages = false
+# Station board look on HDMI with no upcoming departures: "platform" or "clock".
+# empty_state = "platform"
 
 # Which views are on: "board" (a Pi only), "dashboard", or both. The setup
 # wizard and the General tab set it. Default: the board on a Pi, the

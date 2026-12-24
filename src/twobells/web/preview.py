@@ -57,7 +57,7 @@ def _png(settings: Settings, data: dict) -> tuple[bytes, str]:
         "Sample departures", departures, "07:03", set(), WalkTimes(5, {"A": 8}, {"A": 6}),
         board.theme.wording, clock=None if panel.epaper else "07:03:15",
         strips=strips, stop_names={"A": "Henry Street"}, rain="Rain likely", show=board.show,
-        scroll=board.scrolling, leave=board.leave,
+        scroll=board.scrolling, leave=board.leave, empty_state=board.empty_state,
     )
     palette = Palette(white=0, black=1, accent=2) if panel.epaper else SCREEN_PALETTE
     image = board.theme.render(view, palette.with_preview(settings.accent), panel)

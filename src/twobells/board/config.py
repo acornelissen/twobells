@@ -42,6 +42,7 @@ from ..settings.schema import (
     BOARD_DEFAULTS,
     CRS,
     DEFAULT_BUS_SOURCE,
+    EMPTY_STATES,
     ENGLAND_AND_WALES,
     LABEL,
     LONDON_STOP,
@@ -371,7 +372,7 @@ def _rotate(data: dict, epaper: bool) -> int:
 
 # What [board] may hold: what the board shows (settings/show.py) and its
 # modes (settings/modes.py).
-_BOARD_KEYS = {"show", "modes", "leave_modes", "pause_pages"}
+_BOARD_KEYS = {"show", "modes", "leave_modes", "pause_pages", "empty_state"}
 
 
 def _board_show(data: dict) -> frozenset[str]:
@@ -494,7 +495,11 @@ def settings_from(
     # Where the settings site leaves a reset code: beside the state file, in the store.
     folder = state_dir(data)
     shown = _board_show(data)
-    pause = flag(data.get("board", {}), "pause_pages", BOARD_DEFAULTS["board"]["pause_pages"], "[board] ")
+    options = data.get("board", {})
+    empty_state = text(options, "empty_state", BOARD_DEFAULTS["board"]["empty_state"], "[board] ")
+    if empty_state not in EMPTY_STATES:
+        raise ConfigError('[board] empty_state must be "platform" or "clock"')
+    pause = flag(options, "pause_pages", BOARD_DEFAULTS["board"]["pause_pages"], "[board] ")
     # Only a screen speaks; the quiet hours are read only for its speaker.
     speaks = "announce_speaker" in shown and not DISPLAY_PANELS[display].epaper
     board = Board(
@@ -510,6 +515,7 @@ def settings_from(
         positions=positions,
         show=shown,
         quiet=_quiet_hours(data) if speaks else (),
+        empty_state=empty_state,
         scrolling=flag(data, "scrolling", BOARD_DEFAULTS["scrolling"]),
         pause=PagePause(timedelta(minutes=5), timedelta(minutes=2)) if pause else None,
         modes=shown_modes,

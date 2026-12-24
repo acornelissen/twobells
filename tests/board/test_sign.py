@@ -4,7 +4,7 @@ import itertools
 import pytest
 
 from twobells.board.dotfont import DotFont
-from twobells.board.panel import HDMI_1280X400, HDMI_1920X440, WAVESHARE_10IN85G
+from twobells.board.panel import HDMI_1280X400, HDMI_1920X440, PANELS, WAVESHARE_10IN85G
 from twobells.board.render import HEIGHT, WIDTH, Palette
 from twobells.board.sign import MARGIN, item_size, render_sign, sign_layout
 from twobells.board.view import BoardView, Row, Section, Style
@@ -105,8 +105,65 @@ def test_bus_leave_times_line_up_and_long_destinations_give_way():
     assert dest.x + FONT.getlength(dest.text) < find(items, "Leave by 07:28").x
 
 
-def test_empty_sections_say_so():
-    assert {"No trains", "No buses"} <= set(texts(sign_layout(board()).items))
+@pytest.mark.parametrize("panel", PANELS.values(), ids=lambda p: p.name)
+def test_quiet_platform_fits_above_one_caption_and_the_footer(panel):
+    width, height = dots(panel)
+    view = dataclasses.replace(board(), clock=None if panel.epaper else CLOCK, rain=RAIN)
+    layout = sign_layout(view, width, height)
+    assert layout.platform_top is not None and layout.platform_top >= 0
+    caption = find(layout.items, "No upcoming departures")
+    assert layout.platform_top + 52 < caption.y
+    assert abs(2 * caption.x + item_size(caption)[0] - width) <= 1
+    [rule] = layout.rules
+    assert caption.y + 9 < rule < find(layout.items, view.clock or "Updated 07:03").y
+    assert RAIN in texts(layout.items)
+    image = render_sign(view, PALETTE, panel)
+    assert PALETTE.accent in set(image.crop((0, 0, panel.width, caption.y * panel.scale)).tobytes())
+    if panel.epaper:
+        clock = dataclasses.replace(view, empty_state="clock")
+        assert render_sign(clock, PALETTE, panel).tobytes() == image.tobytes()
+
+
+@pytest.mark.parametrize("panel", [HDMI_1280X400, HDMI_1920X440])
+def test_quiet_clock_replaces_the_footer_clock_and_keeps_both_notices(panel):
+    width, height = dots(panel)
+    view = dataclasses.replace(board(), clock=CLOCK, empty_state="clock", rain=RAIN, notice=NOTICE)
+    layout = sign_layout(view, width, height)
+    assert layout.platform_top is None
+    clock = find(layout.items, CLOCK)
+    w, h = item_size(clock)
+    assert abs(2 * clock.x + w - width) <= 1 and h > 30
+    assert clock.y + h < find(layout.items, "No upcoming departures").y
+    notice = find(layout.items, "! " + NOTICE)
+    assert notice.box and notice.x + notice.box < find(layout.items, RAIN).x
+    assert render_sign(view, PALETTE, panel).size == panel.size
+    plain = sign_layout(dataclasses.replace(view, notice=None, rain=None), width, height)
+    assert not plain.rules and texts(plain.items) == [CLOCK, "No upcoming departures"]
+
+
+@pytest.mark.parametrize("panel", PANELS.values(), ids=lambda p: p.name)
+def test_mixed_board_centres_the_empty_line_and_keeps_live_rows(panel):
+    width, height = dots(panel)
+    view = dataclasses.replace(board(buses=BUSES), clock=None if panel.epaper else CLOCK, empty_state="clock")
+    layout = sign_layout(view, width, height)
+    message = find(layout.items, "No upcoming trains")
+    assert abs(2 * message.x + item_size(message)[0] - width) <= 1
+    assert message.y + 9 < layout.rules[0] < find(layout.items, "341").y < find(layout.items, "394").y
+    assert layout.platform_top is None
+    assert "No upcoming buses" in texts(sign_layout(board(TRAINS), width, height).items)
+
+
+def test_quiet_board_never_hides_a_feed_problem_or_setup_message():
+    view = dataclasses.replace(board(stale_trains=True), clock=CLOCK, empty_state="clock")
+    layout = sign_layout(view)
+    assert {"Trains: times unavailable", "Not updating: trains", "No upcoming buses"} <= set(texts(layout.items))
+    assert find(layout.items, CLOCK).scale == 1
+    instruction = "Add the rail key in Settings > Keys"
+    setup = with_section(view, Section("Trains", (), instruction))
+    assert instruction in texts(sign_layout(setup).items)
+    dlr = Section("DLR", (), "No trains", mode="metro")
+    mixed = dataclasses.replace(view, sections=(dlr, view.section("train")))
+    assert "DLR: no upcoming departures" in texts(sign_layout(mixed).items)
 
 
 def test_footer_shows_last_update_not_a_ticking_clock():

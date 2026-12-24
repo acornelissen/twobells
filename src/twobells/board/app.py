@@ -189,6 +189,7 @@ class Board:
     # settings/modes.py); None for every one.
     leave: tuple[str, ...] | None = None
     pause: PagePause | None = None
+    empty_state: str = "platform"
 
 
 def reset_code_page(folder: Path, timezone: str) -> Callable[[], CodeView | None]:
@@ -770,6 +771,7 @@ def _make(board: Board, state: dict, display: Display, now: datetime, prime: boo
         show=board.show,
         scroll=board.scrolling,
         labels=_labels(board),
+        empty_state=board.empty_state,
         leave=board.leave,
     )
 

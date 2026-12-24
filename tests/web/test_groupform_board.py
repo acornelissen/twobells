@@ -1074,3 +1074,13 @@ def test_an_hdmi_screen_can_pause_its_bus_and_clock_pages(tmp_path):
     assert fields_of(form)["pause_pages"] == "true"
     assert "pause_pages" in form.save(fields_of(form) | {"pause_pages": "occasionally"})
     assert "pause_pages" not in fields_of(_form_for(tmp_path, 'theme = "plain"'))
+
+
+def test_a_screen_can_show_a_clock_instead_of_the_quiet_platform(tmp_path):
+    form = _form_for(tmp_path, 'theme = "sign"\ndisplay = "hdmi-1280x400"')
+    assert fields_of(form)["empty_state"] == "platform"
+    assert form.save(fields_of(form) | {"empty_state": "clock"}) == {}
+    assert load_config(tmp_path / "config.toml", ENV).board.empty_state == "clock"
+    assert fields_of(form)["empty_state"] == "clock"
+    assert "empty_state" in form.save(fields_of(form) | {"empty_state": "anything"})
+    assert "empty_state" not in fields_of(_form_for(tmp_path, 'theme = "sign"'))

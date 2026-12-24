@@ -387,6 +387,8 @@ def _accent(allowed: tuple[str, ...]) -> Callable[[str], str]:
     return check
 
 
+EMPTY_STATES = ("platform", "clock")
+
 # The board's defaults, as examples/config.example.toml has them: what its loader uses
 # for a setting not given, and what its fields show then.
 BOARD_DEFAULTS: dict = {
@@ -399,7 +401,7 @@ BOARD_DEFAULTS: dict = {
     "text_size": 11,
     "bank_holidays": True,
     "scrolling": True,
-    "board": {"pause_pages": False},
+    "board": {"pause_pages": False, "empty_state": "platform"},
     "train": {
         "rows": 3,
         "interval_minutes": 2,
@@ -624,6 +626,10 @@ def fields(display: str = "inky", theme: str = "sign", text_size: int | None = N
         Field("rotate", "board", None, "rotate", "Rotation", whole_choice(rotations), "radios",
               hint="Degrees clockwise, to suit how the display is mounted.",
               options=tuple((r, f"{r}°") for r in rotations), default=board["rotate"],
+              page="board", heading="Display"),
+        Field("empty_state", "board", "board", "empty_state", "When there are no departures",
+              choice(EMPTY_STATES), "radios", hint="In the station board look, show a quiet platform or a large clock.",
+              options=(("platform", "Quiet platform"), ("clock", "Clock")), default=board["board"]["empty_state"],
               page="board", heading="Display"),
         Field("pause_pages", "board", "board", "pause_pages", "Keep departures in view", on_off, "radios",
               hint="Skip the bus and clock pages from 5 minutes before you need to leave until departure, "

@@ -29,6 +29,8 @@ This is the usual look: amber dots on black, like a railway station sign.
 
 ![The station board look on the Inky pHAT](images/phat-sign.png)
 
+When there are no upcoming departures, a quiet platform fills the board. On HDMI you can choose a large clock instead under **When there are no departures** on the [Board page](settings.md#board). If only one section is empty, its message sits in the centre of that section and the other departures stay in view.
+
 **Trains**
 
 Each line reads: *which train*, *scheduled time*, *destination*, *status*.

@@ -69,6 +69,7 @@ How the board is doing is on the [Overview](#overview), under **On the board**: 
 - **Display**
   - **Look:** station board or plain, and on an HDMI screen also TFT, white and yellow on black (see [Reading the board](reading-the-board.md#the-tft-look)), and split-flap, white letters on flipping tiles (see [Reading the board](reading-the-board.md#the-split-flap-look)). E-paper isn't offered either, and refuses them in `config.toml` (`theme = "tft"` or `"flap"`).
   - **Rotation:** if the display is mounted upside down (or, for the screen, on its side).
+  - **When there are no departures** (HDMI only) lets you choose **Quiet platform** or **Clock** for the station board look.
   - **Keep departures in view** (HDMI only, off by default) pauses the bus and clock pages from five minutes before you need to leave until departure, and for two minutes after a platform change. [Reading the board](reading-the-board.md#the-hdmi-screen) explains which rows count.
   - **Display:** which display `config.toml` sets. Changing it means switching services, so it's set there only.
   - Advanced: **Accent colour**, the look's own (amber for the station board, yellow for TFT and split-flap, red for plain) or another that stays readable on the look's background (a colour too faint on the background isn't offered); **Redraw at most every** so many minutes, e-paper only (lower means fresher but more wear and flicker; 2 is a good balance); **Text size**, the plain look only, 9 to 16 (11 is standard; bigger shows fewer departures on a small display).

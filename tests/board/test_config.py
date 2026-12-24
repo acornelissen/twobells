@@ -1152,3 +1152,11 @@ def test_pause_pages_is_opt_in_and_checked(tmp_path):
     assert (pause.before_leave, pause.after_change) == (timedelta(minutes=5), timedelta(minutes=2))
     with pytest.raises(ConfigError, match="pause_pages must be true or false"):
         load_config(write(tmp_path, config + '"yes"'), ENV)
+
+
+def test_empty_state_defaults_to_the_platform_and_checks_the_choice(tmp_path):
+    assert load_config(write(tmp_path, BOARD_BASE), ENV).board.empty_state == "platform"
+    config = BOARD_BASE + "[board]\nempty_state = "
+    for value in ('"sunset"', 'true', '["clock"]'):
+        with pytest.raises(ConfigError, match="empty_state must be"):
+            load_config(write(tmp_path, config + value), ENV)

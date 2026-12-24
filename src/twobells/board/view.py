@@ -130,6 +130,7 @@ class BoardView:
     # On a screen, whether text too long for its space scrolls (the
     # scrolling setting); off, it is cut short with "…", as on e-paper.
     scroll: bool = True
+    empty_state: str = "platform"
 
     def section(self, mode: str) -> Section:
         """The section of `mode`; KeyError if the board doesn't show it."""
@@ -335,6 +336,7 @@ def build_view(
     scroll: bool = True,
     labels: Mapping[str, tuple[str, str]] | None = None,
     leave: Collection[str] | None = None,
+    empty_state: str = "platform",
 ) -> BoardView:
     """A section for each mode in `departures`, in its order: its departures
     (settings/modes.py), each drawn as its mode's rows are. `clock`
@@ -381,6 +383,7 @@ def build_view(
         rain=rain if "rain" in shown else None,
         last_bus=last_bus if "last_bus" in shown else None,
         scroll=scroll,
+        empty_state=empty_state,
     )
 
 
