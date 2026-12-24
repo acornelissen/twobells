@@ -2873,3 +2873,12 @@ def test_buttons_are_quiet_but_each_forms_main_action(make):
         page = running("GET", path)[1]
         assert len(re.findall(r'<button type="submit" class="primary">', page)) == 1, path
         assert re.search(r'<button type="submit">[^<]+</button>', page), path  # asking for a code
+
+
+def test_missing_departure_help_is_only_on_the_signed_in_overview(signed):
+    response, page = signed("GET", "/settings")
+    assert response.status == 303 and "Missing a departure?" not in page
+    cookie, _ = signed.sign_in()
+    response, page = signed("GET", "/settings", cookie=cookie)
+    assert response.status == 200 and "<summary>Missing a departure?</summary>" in page
+    assert "rail-key-1234567" not in page and "bods-key-7654321" not in page

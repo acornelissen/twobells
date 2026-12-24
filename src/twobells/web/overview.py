@@ -17,7 +17,7 @@ from __future__ import annotations
 import html
 import ipaddress
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, tzinfo
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 from ..core.errors import ConfigError, safe_message
 from ..core.places import tram_stop_names
 from ..core.polling import PollPolicy
+from ..dashboard.config import DashboardOptions
 from ..settings import modes, schema
 from ..settings.config import board_modes
 from ..sources import tfl
@@ -99,6 +100,14 @@ class Feed:
     meaning: str = ""
     extra: tuple[tuple[str, str], ...] = ()
     pill: tuple[str, str, str] | None = None
+    # Only the departure feeds have a mode and a count for the diagnostic.
+    mode: str = ""
+    count: int | None = None
+
+
+def _departures(feed: Feed, mode: str, rows) -> Feed:
+    count = len(rows) if isinstance(rows, list) and all(isinstance(r, dict) for r in rows) else None
+    return replace(feed, mode=mode, count=count)
 
 
 # Reading what others wrote
@@ -153,17 +162,18 @@ def dashboard_feeds(snapshot: Mapping | None, now: datetime, zone: tzinfo | None
     checking = "No, it rests in its quiet hours unless the dashboard is open" if quiet else "Yes"
     found = []
 
-    def add(name: str, block, meaning: str) -> None:
-        found.append(_from_status(name, block, now, zone, checking, meaning, resting=quiet))
+    def add(name: str, block, meaning: str, mode: str = "", rows=None) -> None:
+        feed = _from_status(name, block, now, zone, checking, meaning, resting=quiet)
+        found.append(_departures(feed, mode, rows) if mode else feed)
 
     if not updating:
         found.append(Feed("Dashboard updates", "problem", "Stopped", "No",
                           "The dashboard's checks have stopped", meaning=MEANINGS["updates"]))
     trains = snapshot.get("trains")
     if isinstance(trains, Mapping) and as_dict(trains.get("status")).get("note") == TRAINS_NEED_KEY:
-        found.append(Feed("Trains", "off", "Never", "No", note=TRAINS_NEED_KEY))  # no rail key yet: nothing is asked
+        found.append(Feed("Trains", "off", "Never", "No", note=TRAINS_NEED_KEY, mode="train"))
     elif isinstance(trains, Mapping):
-        add("Trains", trains.get("status"), MEANINGS["trains"])
+        add("Trains", trains.get("status"), MEANINGS["trains"], "train", trains.get("rows"))
         if isinstance(trains.get("positions"), Mapping):
             add("Where each train is", trains["positions"], MEANINGS["train_positions"])
     buses = snapshot.get("buses")
@@ -175,7 +185,7 @@ def dashboard_feeds(snapshot: Mapping | None, now: datetime, zone: tzinfo | None
         # London's heading ("Underground"), one of those TfL's source gives; anything else is "Trams".
         label = trams.get("label")
         name = label if live and label in (*tfl.LABELS.values(), tfl.MIXED) else "Trams"
-        add(str(name), trams.get("status"), MEANINGS["trams_live" if live else "trams"])
+        add(str(name), trams.get("status"), MEANINGS["trams_live" if live else "trams"], "metro", trams.get("rows"))
     weather = snapshot.get("weather")
     if isinstance(weather, Mapping):
         add("Weather", weather.get("status"), MEANINGS["weather"])
@@ -206,7 +216,8 @@ def _bus_feeds(buses: Mapping, now: datetime, zone: tzinfo | None, checking: str
         error, note = error or note or "There is no bus timetable yet", ""
     built = _moment(table.get("built"), zone)
     extra = (("Timetable built", time_ago(built, now)),) if built is not None else ()
-    found = [Feed("Bus times", state, times.updated, checking, error, note, meaning, extra)]
+    times = Feed("Bus times", state, times.updated, checking, error, note, meaning, extra)
+    found = [_departures(times, "bus", buses.get("rows"))]
     if isinstance(positions, Mapping):
         found.append(_from_status("Live bus positions", positions, now, zone, checking, MEANINGS["bus_positions"],
                                   resting=quiet))
@@ -245,9 +256,10 @@ def board_feeds(data: dict, state: dict | None, now: datetime,
         meaning = MEANINGS["board_metro_live" if name == "metro" and schema.london_metro(data) else f"board_{name}"]
         entry = as_dict(entries.get(name))
         if name == "train" and entry.get("note") == TRAINS_NEED_KEY:
-            found.append(Feed(heading, "off", "Never", "No", note=TRAINS_NEED_KEY))  # no rail key yet: nothing is asked
+            found.append(Feed(heading, "off", "Never", "No", note=TRAINS_NEED_KEY, mode="train"))
             continue
-        found.append(_board_feed(heading, entry, policy, stale_after, now, meaning, extra, over))
+        feed = _board_feed(heading, entry, policy, stale_after, now, meaning, extra, over)
+        found.append(_departures(feed, name, entry.get("departures")))
     vehicles = as_dict(state.get("vehicles"))
     if vehicles and "bus" in shown:
         # Saved only alongside fetched departures, so too old to judge "not updating" by.
@@ -375,6 +387,92 @@ def render_health(groups: Sequence[tuple[str, list[Feed]]], now: datetime, reloa
     return "".join(out)
 
 
+def _filter(mode: str, section: dict) -> str:
+    if mode == "train":
+        code = section.get("filter_crs")
+        if isinstance(code, str) and schema.CRS.fullmatch(code):
+            return f"Only trains calling at {places.station(code.upper())}."
+        return "No calling station filter."
+    directions = section.get("directions")
+    if not directions:
+        return "No destination filter."
+    if not isinstance(directions, list) or not all(isinstance(d, str) for d in directions):
+        return "Check the destination filter in Trains and buses."
+    shown = ", ".join(_text(d)[:40] for d in directions[:6])
+    return f"Destinations must contain one of these names: {shown}{'…' if len(directions) > 6 else ''}."
+
+
+def _diagnosis(feed: Feed | None, limit: int, board: bool) -> str:
+    if feed is None:
+        return "No check recorded yet. See Health above."
+    if feed.state == "off" and feed.mode == "train":
+        return "Add the rail key on the Keys page."
+    words = []
+    if feed.state == "resting":
+        words.append("Outside checking times." if board else "The dashboard is in its quiet hours.")
+    if feed.state == "problem":
+        words.append("All of today's lookups have been used." if feed.meaning == MEANINGS["budget"]
+                     else "Check the problem shown under Health.")
+    if feed.updated == "Never":
+        words.append("No successful check yet.")
+    else:
+        words.append(f"Last update {feed.updated}.")
+        if feed.count == 0:
+            words.append("The last check returned no matching departures.")
+        elif feed.count is not None:
+            words.append(f"{feed.count} departures returned." if feed.count != 1 else "One departure returned.")
+            if feed.count >= limit:
+                words.append("The row limit was reached. Later departures may be missing.")
+    if board:
+        words.append("The display may fit fewer rows.")
+    return " ".join(words)
+
+
+def render_diagnostics(data: dict, views: Sequence[str], board: Sequence[Feed], dashboard: Sequence[Feed]) -> str:
+    """Explain what each view can show, from the same check as Health.
+    Never copy a provider's response, error or note into the explanation."""
+    try:
+        visible = {"board": board_modes(data) if "board" in views else (),
+                   "dashboard": modes.shown(data, "dashboard") if "dashboard" in views else ()}
+    except ConfigError:
+        return '<p class="hint">Check the modes and display settings before looking for a departure.</p>'
+    sections = []
+    for mode in modes.MODES:
+        key = mode.key
+        if key not in data:
+            continue
+        section = as_dict(data[key])
+        heading = "London transport" if key == "metro" and schema.london_metro(data) else mode.label
+        sections.append(f"<h3>{heading}</h3>")
+        if _off(section):
+            sections.append("<p>Switched off in Trains and buses.</p>")
+            continue
+        rows = [_row("Filter", html.escape(_filter(key, section)))]
+        for view, feeds in (("board", board), ("dashboard", dashboard)):
+            if view not in views:
+                continue
+            title = view.capitalize()
+            if key not in visible[view]:
+                text = f"Not shown. Check Modes of transport on the {title} page."
+            elif view == "dashboard" and key == "bus" and schema.bus_source(section) == "transportapi":
+                text = "TransportAPI buses are only shown on the board."
+            else:
+                if view == "board":
+                    limit = positive(section, "rows", schema.BOARD_DEFAULTS[key]["rows"])
+                else:
+                    field = f"{key}_rows"
+                    limit = positive(as_dict(data.get(view)), field, getattr(DashboardOptions, field))
+                feed = next((f for f in feeds if f.mode == key), None)
+                text = _diagnosis(feed, limit, view == "board")
+                text += f" Row limit {limit}."
+            rows.append(_row(title, html.escape(text)))
+        sections.append(f'<dl class="readonly">{"".join(rows)}</dl>')
+    if not sections:
+        return ""
+    return ('<details class="card feeds-more"><summary>Missing a departure?</summary>'
+            + "".join(sections) + "</details>")
+
+
 def _minutes(value) -> int | None:
     if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 60:
         return None
@@ -442,6 +540,11 @@ def _timetable_rows(folder: Path, bus: dict, stops: dict[str, str], now: datetim
             due = f"Due to be built again: {reason}. It is built again by itself; if this stays, the log says why."
             words = f'{_pill("pill-warn", "triangle-alert", "Out of date")} {words}. {e(due)}'
         rows = [_row("Bus timetable", words)]
+        if found is not None:
+            coverage = f"Built {time_ago(found.built, now)}."
+            if found.valid_until:
+                coverage += f" The first service period ends on {found.valid_until:%d %b %Y}. Others may run later."
+            rows.append(_row("Bus coverage", e(coverage)))
     progress = timetable.roads_progress(folder)
     if progress is not None:
         rows.append(_row("Bus map roads", f"Finding them ({progress[0]} of {progress[1]})"))
@@ -474,7 +577,13 @@ def _tram_rows(metro: dict, folder: Path, now: datetime, zone: tzinfo) -> list[s
     if reason:
         due = f"Due to be built again: {reason}. It is built again by itself; if this stays, the log says why."
         words = f'{_pill("pill-warn", "triangle-alert", "Out of date")} {words}. {e(due)}'
-    return [*rows, _row("Tram timetable", words)]
+    rows.append(_row("Tram timetable", words))
+    if found is not None:
+        coverage = f"Built {time_ago(found.built, now)}."
+        if found.valid_until:
+            coverage += f" The last service date is {found.valid_until:%d %b %Y}."
+        rows.append(_row("Tram coverage", e(coverage)))
+    return rows
 
 
 def render_place(data: dict, folder: Path, now: datetime, zone: tzinfo) -> str:

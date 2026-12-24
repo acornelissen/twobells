@@ -618,3 +618,59 @@ def test_board_health_ignores_dashboard_only_modes_and_old_vehicle_state():
 def test_board_health_uses_the_modes_that_fit_on_the_display():
     data = {**DATA, "metro": {"stops": {"A": "9400ZZLUBNK"}}}
     assert [f.name for f in overview.board_feeds(data, STATE, NOW)] == ["Trains", "Buses", "Display"]
+
+
+def test_missing_departure_explains_filters_limits_and_different_views():
+    data = {"train": {"crs": "GLO", "filter_crs": "MAN", "rows": 1},
+            "bus": {"stops": {"A": "1000DGHS0900"}, "directions": ["Hyde", "A & B"]},
+            "board": {"modes": ["train"]}, "dashboard": {"modes": ["bus"]}}
+    state = {"sources": {"train": {"last_success": AT, "departures": [{}]}}}
+    board = overview.board_feeds(data, state, NOW)
+    snap = snapshot(buses={"status": block(), "rows": [], "timetable": {"state": "ready"}})
+    dashboard = overview.dashboard_feeds(snap, NOW, LONDON)
+    page = overview.render_diagnostics(data, ("board", "dashboard"), board, dashboard)
+    assert "<summary>Missing a departure?</summary>" in page
+    text = text_of(page)
+    assert "Only trains calling at Manchester Piccadilly (MAN)" in text
+    assert "One departure returned. The row limit was reached." in text and "Row limit 1." in text
+    assert "Dashboard Not shown." in text and "Board Not shown." in text
+    assert "Hyde, A &amp; B" in page
+    assert "Last update 07:58, 3 min ago. The last check returned no matching departures." in text
+
+
+def test_missing_departure_distinguishes_off_missing_keys_and_spent_lookups():
+    from twobells.sources.darwin import TRAINS_NEED_KEY
+
+    data = {**DATA, "metro": {"enabled": False}}
+    state = {"sources": {"train": {"note": TRAINS_NEED_KEY}},
+             "budgets": {"bus": {"day": NOW.date().isoformat(), "used": 28}}}
+    board = overview.board_feeds(data, state, NOW)
+    page = text_of(overview.render_diagnostics(data, ("board", "dashboard"), board, []))
+    assert "Add the rail key" in page
+    assert "Outside checking times" not in page.split("Buses")[0]
+    assert "All of today's lookups have been used." in page
+    assert "TransportAPI buses are only shown on the board" in page
+    assert "Trams Switched off in Trains and buses." in page
+
+
+def test_missing_departure_only_shows_safe_counts_and_checked_filter_text():
+    data = {"metro": {"stops": {"A": "940GZZLUBNK"}, "directions": ["<script>", "api_key=secret"]}}
+    snap = snapshot(metro={"rows": [{"destination": "secret"}], "status": block(error="secret", note="secret")})
+    dashboard = overview.dashboard_feeds(snap, NOW, LONDON)
+    page = overview.render_diagnostics(data, ("dashboard",), [], dashboard)
+    assert "secret" not in page and "<script>" not in page and "&lt;script&gt;" in page
+    assert "London transport" in page and "Check the problem" in page and "Board" not in page
+    assert overview.render_diagnostics({}, (), [], []) == ""
+
+
+def test_timetable_dates_distinguish_first_bus_expiry_from_last_tram_date(tmp_path):
+    from tests.timetable.test_trams import read
+    from twobells.timetable import trams
+
+    stops = {"A": "1800GLA0001"}
+    timetable.save(tmp_path, Schedule(NOW, NOW.date(), stops, (), operators=("BNML",)))
+    trams.save(tmp_path, read(stops={"T": "9400ZZMAPIC"}))
+    data = {**TRAMS, "bus": {"stops": stops, "operators": ["BNML"]}}
+    text = text_of(place(tmp_path, data, now=NOW))
+    assert "The first service period ends on 08 Oct 2026. Others may run later." in text
+    assert "The last service date is 30 Nov 2026." in text
