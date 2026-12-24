@@ -130,6 +130,7 @@ _FAILED_FILE_BYTES = 200
 # 6: only a higher RevisionNumber replaces a version (_until_replaced); no
 #    more is held, so the memory below stands.
 # 7: which calls passengers cannot board at, by index in each journey.
+# 8: resolve journey-specific boarding rules across both adjacent links.
 FORMAT = BOARDING_FORMAT
 MAX_AGE = timedelta(days=7)
 # Positions are kept for this many calls before each of your stops, and the one

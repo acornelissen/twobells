@@ -448,7 +448,7 @@ The board's civil date, from today to 28 days ahead inclusive. A malformed or ou
 - `date` is the requested date and `zone` the board's time zone. `buses` and `metro` each have a `state`, a plain-text `note` and `rows`. States are `ready`, `off`, `missing`, `unavailable`, `outside` and `partial`. A partial day can lack later services. Each mode returns up to 2,000 rows.
 - Each row gives `line`, `destination`, `stop` (label), `scheduled_at`, `arrives_at` (null if unknown), `walk_min` (null if unset) and `trip`. Metrolink has no terminal arrival time or shared trip number here.
 - A bus's opaque `trip` also appears in `buses.rows` in the snapshot. It identifies one journey on one service day across stops. Each boarding stop still has its own departure `id`. Calls after midnight can belong to the previous day's service.
-- Only locally saved timetables for enabled dashboard modes are read. No provider is contacted. The server withholds old files without boarding rules.
+- Only locally saved timetables for enabled dashboard modes are read. No provider is contacted. The server withholds files with missing or outdated boarding rules.
 
 ## `GET /api/performance`
 

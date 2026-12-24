@@ -26,7 +26,7 @@ DateRange = tuple[date, date]  # first and last day, inclusive
 # (stands and stops across the road): timetable/build.py keeps such journeys and
 # dashboard/enrich.py pairs them with departures from your stop.
 NEAR_M = 150
-BOARDING_FORMAT = 7  # first saved timetable with boarding rules
+BOARDING_FORMAT = 8  # journey-specific boarding rules win over the route on either link
 _EARTH_M_PER_DEG = 111_320
 # "Stop A", "Stand 12", "Bay C3" or a bare "B": a letter the street sign shows.
 _SIGN_LETTER = re.compile(r"^(?:(?i:stop|stand|stance|bay)\s+)?([A-Z]{1,2}[0-9]?|[0-9]{1,2})$")
@@ -217,7 +217,7 @@ class Schedule:
                 data[key] = reader.value()
         reader.end()
         version = int(data.get("format", 1))
-        if version >= BOARDING_FORMAT and missing_boarding:
+        if version >= 7 and missing_boarding:  # format 7 introduced the field
             raise ValueError("Missing boarding rules in the bus timetable")
         positions = {k: StopPosition(**v) for k, v in data.get("positions", {}).items()}
         return cls(

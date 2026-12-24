@@ -75,7 +75,7 @@ def test_bank_holidays_are_read_from_disk_without_fetching(tmp_path):
 
 
 @pytest.mark.parametrize("changes", [
-    {"format": 6}, {"stops": {"C": STOPS["A"]}}, {"operators": ("OLD",)},
+    {"format": 6}, {"format": 7}, {"stops": {"C": STOPS["A"]}}, {"operators": ("OLD",)},
     {"built": NOW.replace(tzinfo=None) - timedelta(days=29)},
 ])
 def test_invalid_timetable_discards_even_rows_seen_before_the_header(tmp_path, changes):
@@ -139,3 +139,55 @@ def test_visit_skips_roads_positions_and_retaining_journeys(tmp_path):
     assert visited == [JOURNEY]
     assert header is not None and header.stops == STOPS and header.operators == ("BNML",)
     assert not header.positions and not header.shapes and not header.journeys
+
+
+def test_expired_route_does_not_make_the_remaining_bus_look_like_the_last(tmp_path):
+    ended = replace(JOURNEY, calendar=replace(JOURNEY.calendar, end=DAY))
+    later = replace(JOURNEY, line="99", calendar=Calendar(frozenset({1}), end=TOMORROW))
+    build.save(tmp_path, replace(SCHEDULE, valid_until=DAY, journeys=(ended, later)))
+    result = buses(tmp_path, TOMORROW)
+    assert result["state"] == "partial" and "coverage" in result["note"]
+    assert [r["line"] for r in result["rows"]] == ["99", "99"]
+    renewed = replace(later, line=ended.line)
+    build.save(tmp_path, replace(SCHEDULE, valid_until=DAY, journeys=(ended, renewed)))
+    assert buses(tmp_path, TOMORROW)["state"] == "ready"
+
+
+def test_an_open_tram_route_cannot_hide_an_expired_route(tmp_path):
+    saved = read()
+    services = {**saved.services, "short": replace(saved.services["WK"], end=DAY)}
+    calls = (replace(saved.calls[0], service="short"), *saved.calls[1:])
+    trams.save(tmp_path, replace(saved, services=services, calls=calls))
+    result = planning.timetable(tmp_path, {"metro": METRO}, NOW, TOMORROW)["metro"]
+    assert result["state"] == "partial" and "coverage" in result["note"]
+    assert result["rows"]
+
+
+def test_day_cache_does_not_reuse_previous_settings_during_a_save(tmp_path, monkeypatch):
+    from twobells.settings.store import Store
+    from twobells.web.timetables import Timetables
+
+    store = Store(tmp_path, tmp_path / "config.toml")
+    store.config_path.write_text("")
+    read = Store.data
+
+    def save_while_reading(self):
+        data = read(self)
+        if "bus" not in data:
+            self.config_path.write_text('[bus.stops]\nA = "1000DGHS0900"')
+        return data
+
+    monkeypatch.setattr(Store, "data", save_while_reading)
+    cache = Timetables()
+    day = datetime.now(NOW.tzinfo).date().isoformat()
+    cache.read(store, day)
+    assert json.loads(cache.read(store, day))["buses"]["state"] == "missing"
+
+
+def test_bus_times_match_the_live_board_in_the_second_pass_of_the_repeated_hour(tmp_path):
+    now = datetime(2026, 10, 25, 1, 5, tzinfo=NOW.tzinfo, fold=1)
+    journey = replace(JOURNEY, calendar=Calendar(frozenset({6})), calls=(Call(STOPS["A"], 75), Call("end", 90)))
+    build.save(tmp_path, replace(SCHEDULE, journeys=(journey,)))
+    [row] = planning.timetable(tmp_path, {"bus": BUS}, now, now.date())["buses"]["rows"]
+    assert row["scheduled_at"] == "2026-10-25T01:15:00+00:00"
+    assert row["arrives_at"] == "2026-10-25T01:30:00+00:00"

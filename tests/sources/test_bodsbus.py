@@ -843,8 +843,9 @@ def test_no_last_buses_without_a_usable_timetable(tmp_path):
     assert source(tmp_path, at(12, 0)).last_buses() == []
 
 
-def test_old_timetable_without_boarding_rules_is_withheld_until_rebuilt(tmp_path):
-    timetable.save(tmp_path, schedule(format=6))
+@pytest.mark.parametrize("version", [6, 7])
+def test_old_timetable_without_boarding_rules_is_withheld_until_rebuilt(tmp_path, version):
+    timetable.save(tmp_path, schedule(format=version))
     fallback = Fallback()
     bus = source(tmp_path, at(10, 0), fallback=fallback)
     assert bus.falling_back and bus.cost == 2

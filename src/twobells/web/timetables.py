@@ -31,19 +31,24 @@ class Timetables:
 
     def read(self, store: Store, requested: str) -> bytes | None:
         """None for a bad date. Don't queue up web threads behind a large file."""
+        try:
+            day = date.fromisoformat(requested)
+        except ValueError:
+            return None
+        if day.isoformat() != requested:
+            return None
         if not self._lock.acquire(timeout=1):
             raise TimeoutError
         try:
+            # Stamp before reading. A concurrent save must never cache old
+            # settings (including hidden modes) under the new file's stamp.
+            paths = [store.folder / name for name in (build.FILE_NAME, trams.FILE_NAME, CACHE_NAME)]
+            stamps = tuple(_stamp(p) for p in [store.config_path, store.settings_file, *paths])
             data = store.data()
             now = datetime.now(schema.zone(data))
-            try:
-                day = date.fromisoformat(requested)
-            except ValueError:
+            if not 0 <= (day - now.date()).days <= 28:
                 return None
-            if day.isoformat() != requested or not 0 <= (day - now.date()).days <= 28:
-                return None
-            paths = [store.folder / name for name in (build.FILE_NAME, trams.FILE_NAME, CACHE_NAME)]
-            key = (day, now.date(), *(_stamp(p) for p in [store.config_path, store.settings_file, *paths]))
+            key = (day, now.date(), now.utcoffset(), stamps)
             if time.monotonic() >= self._expires:
                 self._cache.clear()
                 self._expires = time.monotonic() + 300

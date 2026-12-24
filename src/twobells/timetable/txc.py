@@ -164,6 +164,8 @@ class _Link(NamedTuple):
     destination_wait: int
     origin_activity: str
     destination_activity: str
+    specific_origin: str = ""
+    specific_destination: str = ""
 
 
 def _link(node, base: _Link | None = None) -> _Link:
@@ -175,8 +177,8 @@ def _link(node, base: _Link | None = None) -> _Link:
     destination_activity = _text(node, "t:To/t:Activity")
     if base is not None:
         return base._replace(
-            origin_activity=origin_activity or base.origin_activity,
-            destination_activity=destination_activity or base.destination_activity,
+            specific_origin=origin_activity,
+            specific_destination=destination_activity,
             run=base.run if run is None else run,
             origin_wait=base.origin_wait if origin_wait is None else origin_wait,
             destination_wait=base.destination_wait if destination_wait is None else destination_wait,
@@ -217,12 +219,14 @@ class Shared(dict):
 
 
 def _non_boarding(links: list[_Link]) -> tuple[int, ...]:
-    """Keep set-down and pass points for tracking. As for waits, use the
-    outgoing link's From, falling back to the preceding To. An absent
+    """Keep set-down and pass points for tracking. Journey rules win
+    over pattern rules, then outgoing From over preceding To. An absent
     Activity means pickUpAndSetDown. The terminus never gives a row."""
     blocked = []
     for i, link in enumerate(links):
-        activity = link.origin_activity or (links[i - 1].destination_activity if i else "")
+        previous = links[i - 1] if i else None
+        activity = (link.specific_origin or (previous and previous.specific_destination)
+                    or link.origin_activity or (previous.destination_activity if previous else ""))
         if activity not in ("", "pickUp", "pickUpAndSetDown", "hailAndRideStart", "hailAndRideEnd"):
             blocked.append(i)
     return tuple(blocked)

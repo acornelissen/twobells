@@ -2436,3 +2436,20 @@ def test_the_journey_can_override_the_pattern_s_boarding_rule(pattern, override,
     now = datetime(2026, 2, 1, 10)
     schedule = Schedule(now, None, {"Home": STOP_A}, (_one(xml),))
     assert bool(day_groups(schedule, now.date())) is expected
+
+
+@pytest.mark.parametrize("pattern,arriving,leaving,blocked", [
+    ("pickUp", "setDown", "", True),
+    ("setDown", "pickUp", "", False),
+    ("pickUp", "setDown", "pickUp", False),
+    ("setDown", "pickUp", "pass", True),
+])
+def test_specific_boarding_rules_win_across_both_links(pattern, arriving, leaving, blocked):
+    specific = (f"<VehicleJourneyTimingLink><JourneyPatternTimingLinkRef>l1</JourneyPatternTimingLinkRef>"
+                f"<To><Activity>{arriving}</Activity></To></VehicleJourneyTimingLink>")
+    if leaving:
+        specific += (f"<VehicleJourneyTimingLink><JourneyPatternTimingLinkRef>l2</JourneyPatternTimingLinkRef>"
+                     f"<From><Activity>{leaving}</Activity></From></VehicleJourneyTimingLink>")
+    ref = f"<StopPointRef>{STOP_A}</StopPointRef></From>".encode()
+    xml = _txc(LINKS, journey=specific).replace(ref, f"<Activity>{pattern}</Activity>".encode() + ref)
+    assert (2 in _one(xml).non_boarding) is blocked
