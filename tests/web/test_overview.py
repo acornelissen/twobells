@@ -674,3 +674,49 @@ def test_timetable_dates_distinguish_first_bus_expiry_from_last_tram_date(tmp_pa
     text = text_of(place(tmp_path, data, now=NOW))
     assert "The first service period ends on 08 Oct 2026. Others may run later." in text
     assert "The last service date is 30 Nov 2026." in text
+
+
+def test_exclusions_use_one_slim_read_and_recheck_filters_without_refetching(tmp_path, monkeypatch):
+    from twobells.timetable.model import Calendar, Call, Journey
+    from twobells.web import places
+
+    stops = {"A": "1800GLA0001", "B": "1800GLA0002", "C": "1800GLA0003", "D": "1800GLA0004"}
+    journey = Journey("61", "BNML", "Hyde", "x", (Call(stops["A"], 12), Call(stops["B"], 18),
+                                                Call(stops["C"], 22)), Calendar(frozenset({3})), non_boarding=(0,))
+    positions = {stops["B"]: StopPosition("Market Street", 53.4, -2)}
+    schedule = Schedule(NOW, None, stops, (journey,), positions, ("BNML",), turning_only=frozenset(positions))
+    timetable.save(tmp_path, schedule)
+    reads = []
+    load = timetable.load
+
+    def record(*args, **kwargs):
+        reads.append(kwargs)
+        return load(*args, **kwargs)
+
+    monkeypatch.setattr(timetable, "load", record)
+    bus = {"stops": stops, "operators": ["BNML"], "directions": ["Glossop"]}
+    text = text_of(place(tmp_path, {"bus": bus}))
+    assert "Market Street" in text and "Operators in this timetable: BNML" in text
+    assert "Bus stop A Buses end here" in text and "Bus stop C Buses end here" in text
+    assert "Bus stop B The destination filter excludes every departure" in text
+    assert "Bus stop D No departures in the saved timetable" in text
+    bus["directions"] = ["hyd"]
+    assert "filter excludes" not in text_of(place(tmp_path, {"bus": bus}))
+    bus["operators"] = ["ANOTHER"]
+    old = text_of(place(tmp_path, {"bus": bus}))
+    assert "other operators" in old and "None allow boarding" not in old
+    slim = places.schedule(tmp_path)
+    assert slim is not None and slim.turning_only == schedule.turning_only and not slim.journeys
+    assert len(reads) == 1 and reads[0]["journeys"] is False
+
+
+def test_tram_exclusions_require_a_filter_that_rules_out_all_destinations(tmp_path):
+    from tests.timetable.test_trams import read
+    from twobells.timetable import trams
+
+    saved = read(stops={"T": "9400ZZMAPIC"})
+    trams.save(tmp_path, saved)
+    metro = {**TRAMS["metro"], "directions": ["Piccadilly"]}
+    assert "Tram stop T The destination filter excludes" in text_of(place(tmp_path, {"metro": metro}, now=saved.built))
+    metro["directions"] = ["bury"]
+    assert "filter excludes" not in text_of(place(tmp_path, {"metro": metro}, now=saved.built))

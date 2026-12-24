@@ -584,20 +584,21 @@ def _at_most(parts: Iterable[str], limit: int) -> Iterator[bytes]:
 
 
 def load(folder: Path | str, journeys: bool = True, *,
-         visit: Callable[[Journey], None] | None = None) -> Schedule | None:
+         visit: Callable[[Journey], None] | None = None, keep_stops: bool = False) -> Schedule | None:
     """The saved schedule, or None if there is none or it can't be read. It
     is read a piece at a time, holding little more than its journeys
     (Schedule.from_file). Without `journeys`, it has neither them nor its
     roads, and holds little more than its stops: as the settings pages
     want it, in a Pi's small web server. With `visit`, only the header
-    is returned. Use the visited journeys only if this returns a schedule."""
+    is returned unless `keep_stops` requests the stop positions too.
+    Use the visited journeys only if this returns a schedule."""
     path = Path(folder) / FILE_NAME
     try:
         with path.open(encoding="utf-8") as file:
             if os.fstat(file.fileno()).st_size > MAX_FILE_BYTES:
                 log.warning("Ignoring bus timetable %s: larger than %d bytes", path, MAX_FILE_BYTES)
                 return None
-            return Schedule.from_file(file, journeys, visit)
+            return Schedule.from_file(file, journeys, visit, keep_stops=keep_stops)
     except FileNotFoundError:
         return None
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:

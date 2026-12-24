@@ -183,7 +183,7 @@ class Schedule:
 
     @classmethod
     def from_file(cls, file: TextIO, journeys: bool = True,
-                  visit: Callable[[Journey], None] | None = None) -> Schedule:
+                  visit: Callable[[Journey], None] | None = None, *, keep_stops: bool = False) -> Schedule:
         """from_json, read from an open file a piece at a time: what is held
         is the journeys made so far, sharing their equal values as a build's
         do, never the file's text or every journey's JSON. Without
@@ -191,13 +191,14 @@ class Schedule:
         each journey still checked: the rest is all the settings pages need.
 
         A visitor reads just the journeys and header for the dashboard planner.
+        With `keep_stops` the visitor also gets the usual slim schedule back.
         Discard its results if the file fails validation, even at the end."""
         reader = _Reader(file=file, bounded=visit is not None)
-        return cls._read(reader, journeys and visit is None, visit)
+        return cls._read(reader, journeys and visit is None, visit, keep_stops=keep_stops)
 
     @classmethod
     def _read(cls, reader: _Reader, journeys: bool = True,
-              visit: Callable[[Journey], None] | None = None) -> Schedule:
+              visit: Callable[[Journey], None] | None = None, *, keep_stops: bool = False) -> Schedule:
         data = {}
         missing_boarding = False
         for key in reader.members():
@@ -205,6 +206,11 @@ class Schedule:
                 if key in data:
                     raise ValueError("Repeated journeys in the bus timetable")
                 data[key], missing_boarding = _journeys(reader, journeys, visit)
+            elif visit is not None and key == "positions" and keep_stops:
+                # The table can be larger than one bounded JSON value.
+                data[key] = {code: reader.value() for code in reader.members()}
+            elif visit is not None and key == "turning_only" and keep_stops:
+                data[key] = [reader.value() for _ in reader.items()]
             elif (visit is not None and key in ("positions", "turning_only")) or (key == "shapes" and not journeys):
                 reader.skip()
             else:

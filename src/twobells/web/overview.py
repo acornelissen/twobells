@@ -28,8 +28,9 @@ from ..core.polling import PollPolicy
 from ..dashboard.config import DashboardOptions
 from ..settings import modes, schema
 from ..settings.config import board_modes
-from ..sources import tfl
+from ..sources import bodsbus, tfl
 from ..sources.darwin import TRAINS_NEED_KEY
+from ..sources.livebus import heading_to
 from ..timetable import build as timetable
 from ..timetable import trams
 from . import places
@@ -519,6 +520,29 @@ def stop_walks(bus: dict, labels: Sequence[str]) -> dict[str, int | None]:
     return dict.fromkeys(labels, _minutes(walks))
 
 
+def _exclusions(section: dict, stops: dict[str, str], boarding: places.Boarding, tram: bool = False) -> list[str]:
+    """Only definite exclusions across the whole file. The current day's
+    service, delays and vehicles are separate questions."""
+    directions = section.get("directions", [])
+    if not isinstance(directions, list) or not all(isinstance(d, str) for d in directions):
+        return []
+    rows = []
+    for label, code in stops.items():
+        destinations = boarding.get(code)
+        if code not in boarding:
+            reason = "No departures in the saved timetable."
+        elif destinations is None:
+            continue
+        elif not destinations:
+            reason = "Buses end here, pass or only set passengers down. None allow boarding."
+        elif not any(heading_to(destination, directions) for destination in destinations):
+            reason = "The destination filter excludes every departure at this stop."
+        else:
+            continue
+        rows.append(_row(f"{'Tram' if tram else 'Bus'} stop {label}", reason))
+    return rows
+
+
 def _timetable_rows(folder: Path, bus: dict, stops: dict[str, str], now: datetime, zone: tzinfo) -> list[str]:
     """When the bus timetable was saved, with a warning only when it is due
     to be built again (timetable.due); and how the roads for the maps are
@@ -530,7 +554,7 @@ def _timetable_rows(folder: Path, bus: dict, stops: dict[str, str], now: datetim
     except OSError:
         rows = [_row("Bus timetable", "Not built yet")]
     else:
-        found = places.schedule(folder)
+        found, boarding = places.coverage(folder, frozenset(stops.values()))
         operators = bus.get("operators")
         if not (isinstance(operators, list) and all(isinstance(o, str) for o in operators)):
             operators = None
@@ -544,7 +568,15 @@ def _timetable_rows(folder: Path, bus: dict, stops: dict[str, str], now: datetim
             coverage = f"Built {time_ago(found.built, now)}."
             if found.valid_until:
                 coverage += f" The first service period ends on {found.valid_until:%d %b %Y}. Others may run later."
+            if found.operators and all(isinstance(o, str) and schema.NOC.fullmatch(o) for o in found.operators):
+                codes = ", ".join(found.operators[:10]) + ("…" if len(found.operators) > 10 else "")
+                coverage += f" Operators in this timetable: {codes}."
             rows.append(_row("Bus coverage", e(coverage)))
+            problem = bodsbus.unusable(found, stops, now, operators)
+            if problem:
+                rows.append(_row("Bus times", e(f"This timetable is unavailable because {problem}.")))
+            elif len(stops) <= 32:
+                rows.extend(_exclusions(bus, stops, boarding))
     progress = timetable.roads_progress(folder)
     if progress is not None:
         rows.append(_row("Bus map roads", f"Finding them ({progress[0]} of {progress[1]})"))
@@ -583,6 +615,18 @@ def _tram_rows(metro: dict, folder: Path, now: datetime, zone: tzinfo) -> list[s
         if found.valid_until:
             coverage += f" The last service date is {found.valid_until:%d %b %Y}."
         rows.append(_row("Tram coverage", e(coverage)))
+        if not trams.unusable(found, stops, now):
+            destinations: places.Boarding = {}
+            for call in found.calls:
+                if call.service in found.services:
+                    code = stops[call.stop]
+                    choices = destinations.setdefault(code, set())
+                    if choices is not None:
+                        if len(choices) >= 128:
+                            destinations[code] = None
+                        else:
+                            choices.add(call.destination)
+            rows.extend(_exclusions(metro, stops, destinations, tram=True))
     return rows
 
 
@@ -597,14 +641,16 @@ def render_place(data: dict, folder: Path, now: datetime, zone: tzinfo) -> str:
     rows.append(_row("Station", e(station) if station else "Not set up"))
     stops = stops_of(bus) if "bus" in data else {}
     if stops:
+        # Collect boarding rules on the same pass that reads the stop names.
+        coverage = (_timetable_rows(folder, bus, stops, now, zone)
+                    if not _off(bus) and schema.bus_source(bus) == "bods" else [])
         names = places.stop_names(folder)
         walks = stop_walks(bus, list(stops))
         items = "".join(f"<li>{e(label)}: {e(names.get(code, code))}{_walk(walks[label])}</li>"
                         for label, code in stops.items())
         off = '<p class="hint">Switched off.</p>' if _off(bus) else ""
         rows.append(_row("Bus stops", f'<ul class="stops">{items}</ul>{off}'))
-        if not _off(bus) and schema.bus_source(bus) == "bods":
-            rows.extend(_timetable_rows(folder, bus, stops, now, zone))
+        rows.extend(coverage)
     else:
         rows.append(_row("Bus stops", "Not set up"))
     if "metro" in data:
