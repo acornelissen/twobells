@@ -8,6 +8,8 @@ Every outside service Two Bells talks to, what each is sent, and when. [Getting 
 - [Departures and the rest](#departures-and-the-rest)
 - [Timetables](#timetables)
 - [Maps](#maps)
+- [Saved journeys](#saved-journeys)
+- [Reminders in this browser](#reminders-in-this-browser)
 
 ## In short
 

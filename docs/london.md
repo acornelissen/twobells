@@ -42,6 +42,17 @@ A stop's code is TfL's: `940GZZ`, then `LU` (Underground), `DL` (DLR), `CR` (Lon
 
 ![The dashboard's Metro section for Bank: the Northern line to Edgware in 2 min, Northbound, platform 4, between Borough and London Bridge; the Central line to Epping in 4 min; the DLR to Lewisham in 5 min from Bank DLR; then West Ruislip and Morden, each with its line's colour, its stop, its walk and when to leave, and a Station information line saying the lift to the Northern line is out of service](images/dashboard-london.png)
 
+### London examples
+
+These dashboard examples use real places and sample times. At Bank, the Underground and DLR share the **Metro** section. At Greenwich, the river bus appears alongside trains and local buses, with a separate warning about the suspended cable car.
+
+<p>
+  <img width="49%" alt="Bank dashboard with the Northern line to Edgware, minor delays on the Central line and a lift out of service" src="images/dashboard-bank.png">
+  <img width="49%" alt="Greenwich dashboard with the RB1 to Battersea Power Station Pier and a cable car suspension in high winds" src="images/dashboard-greenwich.png">
+</p>
+
+![The same Greenwich services in the split-flap look on the HDMI bar screen](images/screen-bar-flap-greenwich.png)
+
 ## How often it asks
 
 Without a key TfL allows 50 calls a minute from one internet address, which is plenty:

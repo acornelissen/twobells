@@ -1,6 +1,8 @@
 # The settings
 
-The settings are at `/settings` on the install's address, port 8091, a port of their own (on a desktop, the one after the dashboard's, which moves on to the next free pair if 8090 or 8091 is taken), from any phone or computer on the home network. Port 8090 is the dashboard's: `/settings` there is a page saying where the settings are, with a link, and the dashboard's own **Settings** link goes straight to them. Sign in with the settings password. You stay signed in while you use them: a browser is signed out after 12 hours without opening a settings page yourself (typed, from a bookmark or from another settings page; following the dashboard's **Settings** link doesn't count) or saving, and a week after signing in, however much it is used. A page left open doesn't count, so a forgotten tab is signed out too. Signing in then takes you back to the page you were on.
+Open **Settings** from the dashboard, or go straight to `/settings` on port 8091. On a Pi or a NAS, use its address on your home network. A [desktop install](desktop.md) is local to that computer unless you enable network access. It uses the next free pair of ports if 8090 and 8091 are busy. The dashboard normally uses port 8090 and links to the settings site from `/settings` there too.
+
+Sign in with the settings password. Your session ends after 12 hours of inactivity or one week after signing in, whichever comes first. Saving changes or opening a settings page directly, from a bookmark or from another settings page counts as activity. Following the dashboard's **Settings** link or leaving a tab open doesn't. When you sign in again, you return to the page you were on.
 
 They are in pages by task, one tab each:
 
@@ -34,7 +36,7 @@ The version running is at the foot of every page.
 
 ## Trains and buses
 
-- **Title:** the board shows all of it. The dashboard shows the part before `>` as its heading: Glossop, from `Glossop > Manchester`.
+- **Title:** the Plain, TFT and Split-flap looks use this in the header when there is no notice to show. The station board look leaves it out. The dashboard shows the part before `>` as its heading: Glossop, from `Glossop > Manchester`.
 - **Trains**
   - **Show trains:** on or off. Off, no trains are shown or checked for; the rest of this section is kept, unchecked, for turning them back on.
   - **Station code:** 3 letters, like `GLO` for Glossop, with the station's name for the one saved. National Rail's station pages show it.
@@ -53,7 +55,7 @@ The version running is at the foot of every page.
   - Advanced: **Tram stop codes**, one per line, written `LABEL = stop code`, for example `T = 9400ZZMAPIC`, or TfL's code for a London stop, like `T = 940GZZLUBNK`; up to 4, all Metrolink or all London.
 - **Weather** (once setup or `config.toml` gives a location; see [Rain warning set-up](configuration.md#rain-warning-set-up))
   - **Show the weather:** on or off. The rain warning on the board and the dashboard's forecast.
-  - **Warn of rain when the chance is at least:** 50 % means warn when rain is more likely than not.
+  - **Warn of rain when the chance is at least:** choose 50% to get a warning at 50% or above.
   - **Location:** shown, not changed here: setup sets it from home.
 
 Trains and buses, and trams where they are set up, can't all be off, or there would be nothing to show.
@@ -69,7 +71,7 @@ How the board is doing is on the [Overview](#overview), under **On the board**: 
 - **Display**
   - **Look:** station board or plain, and on an HDMI screen also TFT, white and yellow on black (see [Reading the board](reading-the-board.md#the-tft-look)), and split-flap, white letters on flipping tiles (see [Reading the board](reading-the-board.md#the-split-flap-look)). E-paper isn't offered either, and refuses them in `config.toml` (`theme = "tft"` or `"flap"`).
   - **Rotation:** if the display is mounted upside down (or, for the screen, on its side).
-  - **When there are no departures** (HDMI only) lets you choose **Quiet platform** or **Clock** for the station board look.
+  - **When there are no departures** (HDMI only) lets you choose **Quiet platform** (the default) or a large digital **Clock** in the station board look. This choice applies when all sections have no upcoming departures. **Preview** uses sample departures, so it won't show this screen.
   - **Keep departures in view** (HDMI only, off by default) pauses the bus and clock pages from five minutes before you need to leave until departure, and for two minutes after a platform change. [Reading the board](reading-the-board.md#the-hdmi-screen) explains which rows count.
   - **Display:** which display `config.toml` sets. Changing it means switching services, so it's set there only.
   - Advanced: **Accent colour**, the look's own (amber for the station board, yellow for TFT and split-flap, red for plain) or another that stays readable on the look's background (a colour too faint on the background isn't offered); **Redraw at most every** so many minutes, e-paper only (lower means fresher but more wear and flicker; 2 is a good balance); **Text size**, the plain look only, 9 to 16 (11 is standard; bigger shows fewer departures on a small display).
@@ -94,6 +96,8 @@ How the board is doing is on the [Overview](#overview), under **On the board**: 
   - Advanced: **Check every** so many minutes (2 for trains and buses, 12 for buses with `source = "transportapi"`, 1 for trams), and **Say "not updating" after** so many minutes (6 for trains, 30 for buses, 10 for trams). For buses, while TransportAPI is used (its source, or its keys saved for it to stand in for the bus timetable), **Most TransportAPI lookups a day** too: a hard limit on the board's lookups each day, 28 unless you change it. The free plan allows 30 a day, and each check costs one per stop.
 
 ## Dashboard
+
+<img width="560" alt="Dashboard settings for modes of transport, departure limits and position strips" src="images/settings-dashboard.png">
 
 - **Departures**
   - **Modes of transport** (while two or more of trains, buses and trams are set up and switched on): which the dashboard lists, one after another; it has room for them all. A mode unticked isn't shown or checked for on the dashboard. Until you save, it lists every mode switched on.

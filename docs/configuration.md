@@ -54,6 +54,8 @@ Outside the store, a Pi keeps `config.toml` and a `secrets.env` of your own in `
 
 ### Going back to an older release
 
+Before returning to 0.8.0 or earlier, remove `empty_state` from `[board]` if you added it to `config.toml`. Those versions reject the unknown setting. If you chose the clock on the settings site, 0.8.0 ignores that saved choice.
+
 An older release may not read what a newer one keeps. The punctuality history is one: 0.1.0 reads only its version 1, and 0.2.0 and later keep version 3. After going back to 0.1.0, a Pi's dashboard has no punctuality history, and in Docker or on a desktop the app stops at the start, saying so in its log. To put the history back as it was before it was moved on, with the app stopped, copy `history.sqlite3.v1` over `history.sqlite3`, and delete `history.sqlite3-wal` and `history.sqlite3-shm` if they are there. What was recorded since is lost. Each install's commands are under Updating: [on a Pi](install-pi.md#updating) (`upgrade.sh` prints them too when it goes back), [in Docker](docker.md#updating) and [on a desktop](desktop.md#updating).
 
 ## The dashboard's settings
@@ -94,9 +96,11 @@ show = ["next_to_catch", "where", "disruptions", "weather", "last_buses", "area_
 | Board | `platforms`, `where`, `disruption`, `rain`, `last_bus`, `bus_page`, `calling_at`, `clock_page`, `announce_speaker` |
 | Dashboard | `next_to_catch`, `where`, `disruptions`, `weather`, `last_buses`, `area_map`, `remind`, `calling_at`, `coaches`, `punctuality`, `performance`, `fleet_numbers`, `announce` |
 
-The example above is The usual preset; `show = []` is Just the times (the dashboard's adds `next_to_catch`), and every item but `announce_speaker` is Everything. The [setup wizard](setup-wizard.md) saves one of the presets for each view, The usual unless you pick another. `announce_speaker` is the HDMI screen's [station announcements](displays.md#station-announcements-on-a-screen) through a speaker: no preset has it, so it is on only when a list names it. Without a list, a view shows everything, except the board's clock page, which shows only with the older `clock_page = true`, and its announcements. Once the board has a list, `clock_page` is ignored: the list says.
+The example above matches **The usual**, the setup wizard's default. **Just the times** sets `show = []` on the board and `show = ["next_to_catch"]` on the dashboard. **Everything** includes every item except `announce_speaker`. To enable [station announcements](displays.md#station-announcements-on-a-screen) through an HDMI screen's speaker, add `announce_speaker` explicitly.
 
-In the station board look, `[board] empty_state` defaults to `"platform"`. Set it to `"clock"` for a large clock on HDMI when there are no upcoming departures. E-paper always shows the platform and the last update time. This setting is independent of the rotating clock page.
+Without a `show` list, each view shows everything except the board's speaker announcements and clock page. The older `clock_page = true` still enables that page until you save a board list.
+
+For the station board look, add `empty_state = "clock"` under `[board]` to show a large digital clock on HDMI when all sections are empty. The default is `"platform"`, a quiet station scene. E-paper keeps the scene and the last update time. If a feed has stopped updating or needs a key, its message stays visible. This setting is independent of the rotating clock page.
 
 On an HDMI screen, set `pause_pages = true` in `[board]` to [keep departures in view](reading-the-board.md#the-hdmi-screen) from five minutes before you need to leave until departure, and for two minutes after a platform change. It defaults to `false` and is independent of the presets.
 
@@ -139,7 +143,7 @@ modes = ["train", "bus"]  # the dashboard lists both
 
 The modes are `train`, `bus` and `metro` (trams, metro and underground: Manchester's Metrolink trams, or London's Underground, DLR, trams, cable car and river buses live from TfL, set up by `[metro]`, and called Trams in the settings; London's section on the board and the dashboard is named for its stops, like Underground; see [Tram times](trams.md) and [London](london.md)). Each view shows them in that order, a section each, and checks only for those it shows. Without a list, a view shows every mode set up: one whose table is there and not switched off with `enabled = false`. A mode a list names that isn't set up is left out, and a list that names none of those set up is as if there were none, so switching buses off never leaves a board showing buses alone with nothing. A list that isn't one (`modes = "bus"`, a mode named twice, `modes = []`) stops the view loading, and says why.
 
-The dashboard lists every mode it shows. The board has the room its display gives it, in its look and text size, and a `[board] modes` naming more modes than that stops the board loading (the dashboard, with no display, loads all the same), saying how many fit: `[board] modes: The Inky pHAT has room for 2 modes at most, each with its own section, not 3`. Without a list it shows the first of those set up that fit. Each mode needs a section with its heading (in the station board look, a dotted rule) and at least one whole row, with its leave time (the station board look puts a train's or tram's on a line of its own under it); the board's text is sized to the display's height, so it is height that counts, not inches. E-paper has the same room in every look and at every text size:
+The dashboard lists every mode it shows. The board has the room its display gives it, in its look and text size, and a `[board] modes` naming more modes than that stops the board loading (the dashboard, with no display, loads all the same), saying how many fit: `[board] modes: The Inky pHAT has room for 2 modes at most, each with its own section, not 3`. Without a list it shows the first of those set up that fit. Each mode needs a section with its heading (in the station board look, a dotted rule) and at least one whole row, with its leave time (the station board look puts a train's or tram's leave time below its row, or alongside it on the 11.3-inch bar screen); the board's text is sized to the display's height, so it is height that counts, not inches. E-paper has the same room in every look and at every text size:
 
 | Display | Room for | Why |
 |---|---|---|

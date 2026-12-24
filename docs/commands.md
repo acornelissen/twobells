@@ -2,7 +2,7 @@
 
 `twobells <command> --help` lists every option, and `twobells --version` prints the version. On a Pi, the app is `/opt/twobells/venv/bin/twobells`; run it as the `twobells` user for commands that write to the store (`sudo -u twobells …`).
 
-Every command but `demo` takes `--config FILE` and `--secrets FILE` (`query`, below, takes `--config` alone), which default to `/etc/twobells/config.toml` and `/etc/twobells/secrets.env`. Neither has to be there.
+All commands except `demo` and `query` accept `--config FILE` and `--secrets FILE`. The default paths are `/etc/twobells/config.toml` and `/etc/twobells/secrets.env`. Both files are optional.
 
 | Command | What it does | Options |
 |---|---|---|
@@ -16,6 +16,6 @@ Every command but `demo` takes `--config FILE` and `--secrets FILE` (`query`, be
 | `demo` | Draws a sample board (a Glossop morning) to a picture, with no keys. | `--png FILE` (default `preview.png`), `--display` (default `inky`), `--theme sign`, `plain`, `tft` or `flap` (the TFT and split-flap looks, on a screen only), `--accent red` or `yellow`, `--notice` for a sample disruption notice, `--rain` for a sample rain warning (both together show side by side on a screen). |
 | `emulate` | Runs the board against a panel drawn in your browser (see [The emulator](../CONTRIBUTING.md#the-emulator)). | `--demo` for sample data on a fast clock, `--fake-train` for fake trains and live buses, `--display`, `--accent red` or `yellow` (demo only), `--tick SECONDS`, `--port` (default 8780), `--no-browser`. |
 
-`query`, left out of `twobells --help`, is for `install.sh` and `update.sh`: it prints which views are on (`views`), the display `config.toml` names (`display`), or whether a view that is on needs a timetable built (`needs-timetable`), from the settings in force, without reading any keys.
+`query`, left out of `twobells --help`, is for `install.sh` and `update.sh`: it prints which views are on (`views`), the display `config.toml` names (`display`), or whether a view that is on needs a timetable built (`needs-timetable`), from the settings in force, without reading any keys. It accepts `--config FILE`, `--state-dir DIR` and `--install pi` (the default), `docker` or `desktop`.
 
 The Pi's logs, and the command that builds the bus and tram timetables now, are in [Looking after a Pi](pi.md#logs).

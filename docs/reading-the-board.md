@@ -11,12 +11,12 @@ For everyone in the house: what each line on the board means.
 - [When it checks](#when-it-checks)
 - [Other things the board can show](#other-things-the-board-can-show)
 
-The board can run on three kinds of display. They all show the same information:
+The board adapts to three kinds of display.
 
 | Display | Size | How it updates |
 |---|---|---|
 | Inky pHAT e-paper | small, 2.13" | Redraws only when something changes, by default at most every 2 minutes. Each redraw takes about 20 seconds and flickers. That's normal. |
-| Waveshare e-paper | wide, 10.85" | Same as the pHAT, just bigger. |
+| Waveshare e-paper | wide, 10.85" | Redraws on change. The extra width gives each train room for a platform. |
 | HDMI screen | wide, 7.9" or 11.3" | Updates every second, with a running clock, countdowns, where each train and bus is, a second page showing where your bus is, and a platform clock page if you want one. |
 
 Each mode of transport the board shows has a section of its own: trains, then buses, then trams where they are set up. A tram's row reads like a train's: its time, where it goes, and `sch`, as it comes from the timetable alone, with its stop's label first ("T: Bury") when you have two or more tram stops (see [Tram times](trams.md)). London's are live from TfL: the time it is expected, where it goes, its platform, and `Live` on e-paper or a countdown (`3 min`, `Due`) on a screen, with its line first ("Central: Epping") when the section has several, or else its stop's label when you have two or more stops (see [London](london.md)). A board showing one mode alone, because it is set to (**Modes of transport** on the settings' [Board](settings.md#board) page) or because only that one is set up, gives it all the room, with no empty section for the others. With two or three, they share the rows, each keeping at least one, as trains and buses do in the pictures here. How many a display has room for is in [Modes of transport](configuration.md#modes-of-transport). Each section says when to leave for its mode, unless that mode is unticked under **When to leave** on the Board page.
@@ -29,7 +29,15 @@ This is the usual look: amber dots on black, like a railway station sign.
 
 ![The station board look on the Inky pHAT](images/phat-sign.png)
 
-When there are no upcoming departures, a quiet platform fills the board. On HDMI you can choose a large clock instead under **When there are no departures** on the [Board page](settings.md#board). If only one section is empty, its message sits in the centre of that section and the other departures stay in view.
+When all the feeds are up to date and there are no upcoming departures, the board shows a quiet platform. E-paper keeps the last update time.
+
+![A quiet platform above “No upcoming departures” on the HDMI bar screen](images/screen-quiet.png)
+
+On HDMI, choose **Clock** under **When there are no departures** on the [Board page](settings.md#board) for a large digital clock instead. This choice is independent of the rotating [clock page](#the-clock-page).
+
+![Large digital time above “No upcoming departures” on the HDMI bar screen](images/screen-quiet-clock.png)
+
+If only one section is empty, a centred message such as `No upcoming trains` leaves the other departures in view. If the feed has stopped updating and there are no times left to show, the message reads `Trains: times unavailable`. A missing rail key gets its own prompt.
 
 **Trains**
 

@@ -40,7 +40,7 @@ The folders import downwards only, lowest first: `core`; `settings`; `sources` a
 | `wizard_static/` | The setup wizard's page: HTML, CSS, a JS module per step. It sits beside `dashboard_static/` because it uses the dashboard's `dom.js`, `icons.js`, `basemap.js`, Leaflet and Inter by relative path, which must resolve the same on disk as when served |
 | `data/` | Stations, NaPTAN areas and Metrolink stops for setup, and London's stops with the TfL lines at each, which the settings read too (all read by `core/places.py` and built by `tools/build_setup_data.py`); and the common passwords the settings refuse (`common_passwords.txt`, from SecLists, read by `web/auth.py`) |
 | `__main__.py` | `python -m twobells`, the same commands as `twobells` |
-| `version.py` | The installed version, for `--version` |
+| `version.py` | The version for `--version` and the web pages, from installed metadata or the source tree's `pyproject.toml` |
 
 To add a provider, implement `fetch() -> list[Departure]` with a `name` and add it to `board/config.py`; a new mode of transport also needs its entry in `MODES` in `settings/modes.py`.
 

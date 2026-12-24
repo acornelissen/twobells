@@ -7,7 +7,7 @@ uv tool install twobells      # or: pipx install twobells
 twobells serve
 ```
 
-`twobells serve` runs as a desktop install unless told otherwise. It opens in your browser, at `http://localhost:8090/` (or the next free pair of ports), and the settings, at `http://localhost:8091/settings`, on the first run. The first build of the bus timetable takes a minute or so, and of Metrolink's tram timetable, where you have tram stops, about 20 seconds more. Ctrl-C stops it.
+`twobells serve` runs as a desktop install unless told otherwise. It prints the dashboard and settings addresses and opens one page in your browser. On first use, open the settings (usually `http://localhost:8091/settings`), [get a code from the Terminal](password.md#codes) and follow the [setup wizard](setup-wizard.md). The dashboard is usually at `http://localhost:8090/`. If those ports are busy, use the addresses printed in the Terminal. The first build of the bus timetable takes a minute or so, and of Metrolink's tram timetable, where you have tram stops, about 20 seconds more. Ctrl-C stops it.
 
 - `--lan` lets phones on the home Wi-Fi open it, at the address it prints. `--host`, `--port` and `--settings-port` pick others (a port you name is that port or nothing; the settings' is the dashboard's plus one unless named); `--no-browser` leaves the browser alone.
 - `--config config.toml` and `--secrets secrets.env` use files of your own, if you keep them. When either changes, or a setting is saved, it starts again by itself within a few seconds.

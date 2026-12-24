@@ -133,11 +133,12 @@ def test_the_documented_password_commands_fit_the_container():
     from twobells.settings.installs import install_named
 
     assert "WORKDIR /data" in DOCKERFILE
-    guide, readme = (ROOT / "docs" / "password.md").read_text(), (ROOT / "README.md").read_text()
+    guide = (ROOT / "docs" / "password.md").read_text()
+    assert "docs/password.md#from-the-command-line" in (ROOT / "README.md").read_text()
     docker = install_named("docker")
     # What the settings pages tell the owner to run, as the docs give it.
     for flag, command in (("--set-password", docker.password_command), ("--reset-code", docker.reset_command)):
-        assert command in guide and command in readme, flag
+        assert command in guide, flag
         words = shlex.split(command)
         assert words[:4] == ["docker", "exec", "-it", "twobells"]  # the compose file's container_name
         assert words[4:7] == ["python", "-m", "twobells"]
@@ -2968,8 +2969,8 @@ def test_the_guide_installs_a_pi_from_a_checked_release():
     assert f'--certificate-identity "{_identity("v$VERSION")}"' in signature
     assert "--certificate-oidc-issuer https://token.actions.githubusercontent.com" in signature
     assert "--certificate-oidc-issuer https://token.actions.githubusercontent.com" in PI_GUIDE
-    assert "sudo ./deploy/pi/upgrade.sh 0.2.0" in PI_GUIDE
-    assert "sudo ./deploy/pi/upgrade.sh 0.2.0 --no-signature-check" in PI_GUIDE
+    assert f"sudo ./deploy/pi/upgrade.sh {version}" in PI_GUIDE.splitlines()
+    assert f"sudo ./deploy/pi/upgrade.sh {version} --no-signature-check" in PI_GUIDE
     assert "| sudo bash" not in PI_GUIDE
 
 

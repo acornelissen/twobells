@@ -9,7 +9,9 @@ How to take Two Bells off a Pi, out of Docker, or off a desktop. To keep your se
 
 ## Before you start
 
-Each install keeps everything it saves in one folder, its [store](configuration.md#where-things-are-kept). The store holds your keys (`secrets.env`) and the settings password's hash (`web.json`), so delete it unless you are [moving it](backup.md) somewhere else. Deleting a file doesn't wipe it from an SD card or a disk, so if you are giving the Pi, the card or the NAS away, [replace your keys](keys.md#replacing-a-key) at each service too.
+Removing the server leaves [saved journeys](privacy.md#saved-journeys) and [reminders](privacy.md#reminders-in-this-browser) in each browser. To remove these too, clear the dashboard's site data in each browser you used.
+
+Each install keeps its server data in one folder, its [store](configuration.md#where-things-are-kept). The store holds your keys (`secrets.env`) and the settings password's hash (`web.json`), so delete it unless you are [moving it](backup.md) somewhere else. Deleting a file doesn't wipe it from an SD card or a disk, so if you are giving the Pi, the card or the NAS away, [replace your keys](keys.md#replacing-a-key) at each service too.
 
 ## On a Pi
 

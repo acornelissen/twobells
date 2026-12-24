@@ -4,7 +4,7 @@ The contract between the dashboard's server (`twobells serve`, on every install)
 
 The settings site is on a port of its own (8091), another origin, and not part of this API. On this port, everything under `/settings` answers GET and HEAD with one fixed page saying where the settings are, with no script, reading no cookie and setting none, and any other method with 405, its body unread. The settings site has its own pages, cookies (`settings_session`, `settings_form`, both `Path=/settings`) and headers (`form-action 'self'`, and `script-src 'self'` only for the setup wizard under `/settings/setup/` and for `/settings/settings.js` on a signed-in visitor's settings pages). Nothing here changes because of it.
 
-The API is there only while the dashboard is on: its view is on (`[app] views`), the app is set up, and its settings load. While it is off, `/` redirects (303) to `/settings`, `/healthz` answers 200 `ok` so a container's health check still hears the server, and everything else here (`/performance`, `/api/…`, `/static/…`, `/manifest.webmanifest`) is 404. Responses then carry the settings site's security headers rather than those below.
+The API is there only while the dashboard is on: its view is on (`[app] views`), the app is set up, and its settings load. While it is off, `/` redirects (303) to `/settings`, `/healthz` answers 200 `ok` so a container's health check still hears the server, and everything else here (`/journeys`, `/performance`, `/api/…`, `/static/…`, `/manifest.webmanifest`) is 404. Responses then carry the settings site's security headers rather than those below.
 
 Rules for every response:
 - **Times:** `*_at` fields are ISO 8601 with the board's UTC offset (`2026-10-10T07:12:00+01:00`). `HH:MM` fields are for display only. The browser counts down from `*_at` against the server clock (`generated_at` plus its own offset), so the server never pushes every second.
@@ -166,7 +166,7 @@ Answers with `ETag: "v<version>"`, and 304 if `If-None-Match` matches. The versi
 
 ### Fields
 
-- **No rail key:** while trains are on and `RDM_API_KEY` isn't saved (setup lets it wait; see [Keys](keys.md)), `trains` has no `rows` and `trains.status.note` says "Add the rail key in Settings > Keys for trains."; the rail service isn't asked.
+- **No rail key:** while trains are on and `RDM_API_KEY` isn't saved (setup lets it wait; see [Keys](keys.md)), `trains.rows` is `[]` and `trains.status.note` says "Add the rail key in Settings > Keys"; the rail service isn't asked.
 - **Status:**
   - `status` is one of `on_time`, `late`, `cancelled`, `unknown`.
   - `status_text` is always words, the same words the board uses: "On time", "Exp 07:19" (late, expected at 07:19), "Delayed" (late, no expected time yet), "Cancelled", "No report" (a train with no live report), "Timetable only" (a bus with no live position, and every Metrolink tram), "Live" (every London row). Colour only reinforces it.
@@ -445,8 +445,8 @@ The punctuality history of a train or bus row (same ids as the snapshot, with th
 
 The board's civil date, from today to 28 days ahead inclusive. A malformed or out-of-range date returns 404. A busy reader or unreadable settings return 503. Successful replies have `Cache-Control: no-store`. The server shares two recent dates for up to five minutes and checks for file changes on each request.
 
-- `date` is the requested date and `zone` the board's time zone. `buses` and `metro` each have a `state`, a plain-text `note` and `rows`. States are `ready`, `off`, `missing`, `unavailable`, `outside` and `partial`. A partial day can lack later services. Each mode returns up to 2,000 rows.
-- Each row gives `line`, `destination`, `stop` (label), `scheduled_at`, `arrives_at` (null if unknown), `walk_min` (null if unset) and `trip`. Metrolink has no terminal arrival time or shared trip number here.
+- `date` is the requested date and `zone` the board's time zone. `buses` and `metro` each have a `state`, a plain-text `note` and `rows`. States are `ready`, `off`, `missing`, `unavailable`, `outside` and `partial`. A partial day can mean incomplete route coverage, unchecked bank holidays or a truncated list. Check `note` for the reason. Each mode returns up to 2,000 rows.
+- Each row gives `line`, `destination`, `stop` (label), `scheduled_at`, `arrives_at` (null if unknown), `walk_min` (null if unset) and `trip`. For Metrolink, `arrives_at` is null and `trip` identifies the call at a single stop.
 - A bus's opaque `trip` also appears in `buses.rows` in the snapshot. It identifies one journey on one service day across stops. Each boarding stop still has its own departure `id`. Calls after midnight can belong to the previous day's service.
 - Only locally saved timetables for enabled dashboard modes are read. No provider is contacted. The server withholds files with missing or outdated boarding rules.
 

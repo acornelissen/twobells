@@ -52,6 +52,10 @@ def links(page: Path) -> list[str]:
     found = _LINK.findall(text)
     for value in _HTML.findall(text):
         found += [part.split()[0] for part in value.split(",")]  # srcset may list several
+    # The README doubles as the PyPI description. Check its absolute links locally too.
+    if page == ROOT / "README.md":
+        found = [link.removeprefix("https://github.com/acornelissen/twobells/blob/main/")
+                 .removeprefix("https://raw.githubusercontent.com/acornelissen/twobells/main/") for link in found]
     return [link for link in found if not re.match(r"[a-z]+:", link)]  # https:, mailto: and the like
 
 

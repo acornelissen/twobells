@@ -20,7 +20,7 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -36,7 +36,9 @@ from doc_scenes import (  # noqa: E402
 )
 
 from twobells.board.displays.display import PngDisplay  # noqa: E402
+from twobells.board.dotfont import HEIGHT, DotFont  # noqa: E402
 from twobells.board.names import DISPLAY_PANELS  # noqa: E402
+from twobells.board.platform_scene import draw_platform  # noqa: E402
 from twobells.board.platformclock import clock_view, render_clock  # noqa: E402
 from twobells.board.route import RouteView  # noqa: E402
 from twobells.board.themes import theme_named  # noqa: E402
@@ -148,8 +150,37 @@ def draw_scene(drawn: Path, scene: Scene, display_name: str, look: str) -> None:
     display.show(theme.render(view, display.palette, display.panel))
 
 
+def draw_header(drawn: Path) -> None:
+    """The README masthead uses the sign's lettering and quiet platform."""
+    banner = Image.new("RGB", (550, 84), "#090d14")
+    amber = "#ffbc38"
+    font = DotFont()
+    title = Image.new("1", (font.getlength("Two Bells"), HEIGHT))
+    font.draw(ImageDraw.Draw(title), (0, 0), "Two Bells", 1)
+    banner.paste(amber, (28, 23), title.resize((title.width * 5, HEIGHT * 5), Image.Resampling.NEAREST))
+    scene = Image.new("1", (250, 84))
+    draw_platform(ImageDraw.Draw(scene), scene.width, 16, 1)
+    banner.paste(amber, (278, 0), scene)
+    banner.save(drawn)
+
+
+def draw_quiet(drawn: Path, choice: str) -> None:
+    theme = theme_named("sign")
+    display = PngDisplay(drawn, theme.accent, DISPLAY_PANELS["hdmi-1920x440"])
+    view = build_view(DEMO_TITLE, {"train": [], "bus": []}, "20:52", set(), clock="20:52:36",
+                      rain="Rain from 20:52 (50%)", empty_state=choice)
+    display.show(theme.render(view, display.palette, display.panel))
+
+
 def run() -> None:
     with tempfile.TemporaryDirectory() as scratch:
+        drawn = Path(scratch) / "two-bells.png"
+        draw_header(drawn)
+        keep(drawn, 4)
+        for name, choice in (("screen-quiet.png", "platform"), ("screen-quiet-clock.png", "clock")):
+            drawn = Path(scratch) / name
+            draw_quiet(drawn, choice)
+            keep(drawn)
         for name, (options, scale) in DEMOS.items():
             drawn = Path(scratch) / name
             draw_demo(drawn, options)

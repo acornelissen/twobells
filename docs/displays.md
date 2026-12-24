@@ -11,7 +11,7 @@ What each display can do, and how to set it up on a Pi. What the board shows on 
 
 | | Inky pHAT | Waveshare 10.85" e-Paper (G) | 7.9" HDMI screen | 11.3" HDMI bar screen |
 |---|---|---|---|---|
-| Size | 250×122 | 1360×480 | 1280×400 (on its side) | 1920×440 |
+| Size | 250×122 (original pHAT 212×104) | 1360×480 | 1280×400 (on its side) | 1920×440 |
 | Colours | black, white, red, yellow (the original pHAT: black and white, with red or yellow) | black, white, red, yellow | full colour | full colour |
 | Redraw | about 20 s, on change only | about 21 s, on change only | instant, every second | instant, every second |
 | Clock, countdowns, bus page, clock page | no | no | yes | yes |
@@ -22,13 +22,17 @@ What each display can do, and how to set it up on a Pi. What the board shows on 
 | `display =` in `config.toml` | `"inky"` | `"waveshare-10in85g"` | `"hdmi-1280x400"`, plus `rotate = 90` or `270` | `"hdmi-1920x440"` (and `rotate = 90` or `270` only if it comes up on its side) |
 | Runs as | `twobells.timer` | `twobells.timer` | `twobells-screen.service` | `twobells-screen.service` |
 
+In the station board look, an empty board shows a quiet platform. On either HDMI screen, choose **Clock** under **Board → Display → When there are no departures** for a large digital clock instead. This is separate from the rotating [clock page](reading-the-board.md#the-hdmi-screen).
+
+![Manchester Piccadilly on the 10.85-inch e-paper display, with trains, buses and trams shown together using sample times](images/epaper-10in85-piccadilly.png)
+
 ## Setting one up
 
 The display is set in `/etc/twobells/config.toml` only. It starts as `"inky"`.
 
 - **The Waveshare panel** needs `dtoverlay=spi0-0cs` in `/boot/firmware/config.txt`: it is two controllers side by side, and the board drives both chip selects itself. The driver follows Waveshare's `epd10in85g.py` command sequence over `spidev` and `gpiozero`. Each sign dot is 4×4 panel pixels.
 - **An original Inky pHAT** (before 2019) is smaller, 212×104, and has no chip the board can detect it by: set `display = "inky-phat-v1"` and `panel_colour = "red"`, `"yellow"` or `"black"`. It also needs `dtoverlay=spi0-0cs`. On a display that small the plain look, black on white, is the easiest to read; text size 12 makes it a little bigger and still shows 2 trains and 1 bus.
-- **The HDMI screen** is 400×1280 portrait out of the box; the board runs it on its side. It draws full screen with pygame, no desktop needed. pygame with the EGL and GLES libraries it draws through, and espeak-ng for [announcements](#station-announcements-on-a-screen), are installed only for the screen: `install.sh --screen`, or `install.sh` and `update.sh` when `config.toml` already says `hdmi-…`. To switch from e-paper:
+- **The 7.9" HDMI screen** is 400×1280 portrait out of the box; the board runs it on its side. It draws full screen with pygame, no desktop needed. pygame with the EGL and GLES libraries it draws through, and espeak-ng for [announcements](#station-announcements-on-a-screen), are installed only for the screen: `install.sh --screen`, or `install.sh` and `update.sh` when `config.toml` already says `hdmi-…`. To switch from e-paper:
 
   ```bash
   sudo systemctl disable --now twobells.timer

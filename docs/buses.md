@@ -7,7 +7,11 @@
 
 ## How bus times are worked out
 
-Bus times are worked out the way [bustimes.org](https://bustimes.org) does it, from the Bus Open Data Service (BODS): the timetable for your stops, plus where the buses are right now. BODS covers England only; elsewhere, `source = "transportapi"` under `[bus]` takes bus times from TransportAPI alone. The setup wizard sets this up for you; in `config.toml` it looks like this:
+The board and dashboard combine the timetable for your stops with live positions from the Bus Open Data Service (BODS). BODS covers England only.
+
+The **board** can also use [TransportAPI](keys.md#transportapi) on its own, including outside England where it has coverage. Set `source = "transportapi"` under `[bus]` in `config.toml`. The **dashboard** only uses BODS for buses.
+
+The setup wizard configures BODS. Here is an example for Glossop in `config.toml`:
 
 ```toml
 [bus]
@@ -34,7 +38,7 @@ windows = ["Mon-Sun 06:00-23:00"]
 
 ## After an update
 
-Updating from 0.7.0 or earlier to 0.8.0 rebuilds the bus timetable automatically. Until then the settings' Overview says **Out of date**: *Due to be built again: it was built by an older version*. Older bus timetables can lack boarding rules or give the route priority over an individual journey. The rebuild checks both sides of each stop, giving the journey priority and using the outgoing rule for a tie. Until the rebuild finishes, the dashboard waits for bus times and the board can [use TransportAPI](#transportapi-as-a-stand-in) if set up. On a Pi, `update.sh` starts the build as it finishes, and otherwise the timetable timer does within the hour; in Docker and on a desktop the dashboard builds it within the hour. The tram timetable is built again the same way when a release keeps it differently.
+Updating from 0.7.0 or earlier to 0.8.0 or later rebuilds the bus timetable automatically. Until then the settings' Overview says **Out of date**: *Due to be built again: it was built by an older version*. Older bus timetables can lack boarding rules or give the route priority over an individual journey. The rebuild checks both sides of each stop, giving the journey priority and using the outgoing rule for a tie. Until the rebuild finishes, the dashboard waits for bus times and the board can [use TransportAPI](#transportapi-as-a-stand-in) if set up. On a Pi, `update.sh` starts the build as it finishes, and otherwise the timetable timer does within the hour; in Docker and on a desktop the dashboard builds it within the hour. The tram timetable is built again the same way when a release keeps it differently.
 
 ## TransportAPI as a stand-in
 

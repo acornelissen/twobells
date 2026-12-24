@@ -10,9 +10,11 @@ The board and dashboard use, and the tests include recorded samples of, these op
 | [NaPTAN](https://beta-naptan.dft.gov.uk/) (Department for Transport) | Open Government Licence v3.0 | Stop names and positions | `tests/fixtures/naptan_*.csv` |
 | [GOV.UK bank holidays](https://www.gov.uk/bank-holidays.json) | Open Government Licence v3.0 | Bank holiday dates | `tests/fixtures/govuk_bank_holidays.json` |
 | [Open-Meteo](https://open-meteo.com/) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Weather forecasts | `tests/fixtures/openmeteo_*.json` |
-| [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors | [ODbL](https://opendatacommons.org/licenses/odbl/); tiles under their [tile usage policy](https://operations.osmfoundation.org/policies/tiles/) | Map tiles on the dashboard | none recorded; `tests/fixtures/osrm_route_*.json` are car router answers made by hand, along a real street in Glossop |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors | [ODbL](https://opendatacommons.org/licenses/odbl/); tiles under their [tile usage policy](https://operations.osmfoundation.org/policies/tiles/) | Map tiles on the dashboard and in setup | none recorded; `tests/fixtures/osrm_route_*.json` are car router answers made by hand, along a real street in Glossop |
 
 Contains public sector information licensed under the Open Government Licence v3.0. Weather data by Open-Meteo.com. Map data © OpenStreetMap contributors.
+
+Manchester Metrolink tram times contain Transport for Greater Manchester data from its [GTFS timetable](https://odata.tfgm.com/opendata/downloads/TfGMgtfsnew.zip), under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
 
 Train times come from National Rail's Darwin via the [Rail Data Marketplace](https://raildata.org.uk), under that product's licence. London's Underground, DLR, tram, cable car and river bus times and line status come from [Transport for London's Unified API](https://api.tfl.gov.uk): Powered by TfL Open Data. Contains OS data © Crown copyright and database rights 2016 and Geomni UK Map data © and database rights 2019. Bus times can also come from [TransportAPI](https://www.transportapi.com) under its terms. The tests' Darwin and TransportAPI answers (`tests/fixtures/ldbws_*.json`, `tests/fixtures/tapi_*.json`) are synthetic: made up in the shape those services send, with real station and stop names. So are these:
 
@@ -24,7 +26,7 @@ Train times come from National Rail's Darwin via the [Rail Data Marketplace](htt
 
 ## Setup data and lookups
 
-- `src/twobells/data/gb_stations.csv` (stations and CRS codes) and `naptan_area_grid.csv` (which NaPTAN areas have bus stops where) are built from the Department for Transport's [NaPTAN](https://naptan.api.dft.gov.uk/) by `tools/build_setup_data.py`, under the Open Government Licence v3.0. Rebuild them now and then: stations open and stops move.
+- `src/twobells/data/gb_stations.csv` (stations and CRS codes), `metrolink_stops.csv` (Manchester tram stops) and `naptan_area_grid.csv` (which NaPTAN areas have bus stops where) are built from the Department for Transport's [NaPTAN](https://naptan.api.dft.gov.uk/) by `tools/build_setup_data.py`, under the Open Government Licence v3.0. Rebuild them now and then: stations open and stops move.
 - `src/twobells/data/london_stops.csv` (London's Underground, DLR, tram, cable car and river bus stops) is built by `tools/build_setup_data.py` from NaPTAN's names and positions, under the Open Government Licence v3.0, and the TfL lines calling at each from TfL's Unified API: Powered by TfL Open Data.
 - Setup looks up postcodes with [postcodes.io](https://postcodes.io): Office for National Statistics data under the Open Government Licence; contains OS data © Crown copyright and database right, and Royal Mail data © Royal Mail copyright and database right.
 - Addresses come from OpenStreetMap's [Nominatim](https://nominatim.openstreetmap.org) and walk times from the OpenStreetMap [foot router](https://routing.openstreetmap.de). OpenStreetMap data © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright).

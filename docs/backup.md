@@ -10,7 +10,9 @@ How to back up the settings, keys and history, put them back, and move them to a
 
 ## What to keep
 
-Each install keeps everything it saves in one folder, its store: `/var/lib/twobells` on a Pi, `/data` (the `twobells-data` volume) in Docker, and on a desktop `~/Library/Application Support/twobells` on a Mac or `~/.local/state/twobells` on Linux. Back up the whole folder; the commands below do. In it:
+The dashboard keeps [saved journeys](privacy.md#saved-journeys) and [reminders](privacy.md#reminders-in-this-browser) in the browser. A server backup excludes both. If you open the dashboard at a different address or port, the browser treats it as a different site.
+
+Each install keeps its server data in one folder, its store: `/var/lib/twobells` on a Pi, `/data` (the `twobells-data` volume) in Docker, and on a desktop `~/Library/Application Support/twobells` on a Mac or `~/.local/state/twobells` on Linux. Back up the whole folder; the commands below do. In it:
 
 | File | What it is | Mode |
 |---|---|---|

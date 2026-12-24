@@ -1,18 +1,15 @@
 # Two Bells user guide
 
-The app shows the next trains from your station and the next buses (and trams) from your stops, and tells you when to set off so you catch them. The examples in this guide come from Glossop, with trains to Manchester and buses from two stops in the town centre.
+Two Bells works out when to leave home for your train, bus or tram. The [board](reading-the-board.md) shows departures on e-paper or HDMI. The [dashboard](dashboard.md) runs in a browser on your phone or computer.
 
-One install is one app with two views of the same departures:
+**New here?** [Choose an install](#install-it), then [set up your stops](setup-wizard.md). If you already have Two Bells, [check what changed](../CHANGELOG.md) or [find an update guide](#look-after-it).
 
-- **The board:** an e-paper display or a small HDMI screen on a Raspberry Pi.
-- **The dashboard:** a web page with more on it, for a phone or a computer at home.
-
-A Pi can run either view or both. Docker (on a NAS, say) and a desktop computer run the dashboard. Each install has one settings site, at `/settings`, with one password.
+![Dashboard at Manchester Piccadilly with a reminder for the airport train, bus times and a rain forecast. Times are illustrative.](images/dashboard-piccadilly-light.png)
 
 ## Where it works
 
 - **Trains:** anywhere in Great Britain. Times come from National Rail (Darwin).
-- **Buses:** England only. The timetable and live positions come from the Bus Open Data Service (BODS), which covers England's buses.
+- **Buses:** The Bus Open Data Service (BODS) supplies timetables and live positions in England. The Pi board can also use [TransportAPI](buses.md#transportapi-as-a-stand-in) where it has coverage outside England.
 - **Trams:** Manchester's Metrolink, from TfGM's timetable: booked times only.
 - **London:** the Underground, DLR, trams, cable car and river buses, live from TfL.
 - **Rain warning:** anywhere. The forecast comes from Open-Meteo.
@@ -20,21 +17,19 @@ A Pi can run either view or both. Docker (on a NAS, say) and a desktop computer 
 
 ## Use it
 
-- [Reading the board](reading-the-board.md): what each line means in every look, the screen's bus and clock pages, for everyone in the house.
+- [Reading the board](reading-the-board.md): what each line means in every look, the quiet platform and the HDMI bus and clock pages.
 - [The dashboard](dashboard.md): saved journeys, last buses, timetables by date, reminders, the Performance page and Delay Repay, disruptions, a wall tablet, and station announcements.
 
 ## Install it
 
-Pick one:
-
-- [On a Raspberry Pi](install-pi.md), for the board, and the dashboard too if you like.
+- [On a Raspberry Pi](install-pi.md), for the board, the dashboard or both.
 - [In Docker](docker.md), on a NAS or any always-on computer, for the dashboard.
 - [On a desktop](desktop.md) (a Mac or a Linux laptop), for the dashboard while it's running.
 
-Then:
+## First run
 
 - [First run and the setup wizard](setup-wizard.md): claim the settings and find your station, stops and walk times. No `config.toml` is needed.
-- [Getting your keys](keys.md): the free keys for trains and buses (BODS, or TransportAPI outside England), and the optional ones for where each train is (Service Details), engineering works (Knowledgebase Incidents) and TfL, step by step.
+- [Getting your keys](keys.md): the free keys for trains and buses (BODS, or TransportAPI on the board only), and the optional ones for where each train is (Service Details), engineering works (Knowledgebase Incidents) and TfL, step by step.
 
 ## Set it up
 
