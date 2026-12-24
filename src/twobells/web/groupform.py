@@ -242,6 +242,8 @@ class GroupForm:
             if f.kind == "check" and (not self._choosing_views() or f.name.removeprefix("view_")
                                       not in self._install.offered):
                 continue
+            if f.name == "pause_pages" and DISPLAY_PANELS.get(display, DISPLAY_PANELS["inky"]).epaper:
+                continue
             if f.name == "bus_daily_budget" and not self._transportapi(data):
                 continue
             if f.kind == "modes" and len(modes.set_up(data)) < 2:
@@ -338,6 +340,8 @@ class GroupForm:
             if f.kind == "modes":
                 errors |= _save_modes(f, data, fields, shown, changes)
                 continue
+            if f.name == "pause_pages" and fields.get(f.name) == shown[f.name]:
+                continue  # like modes and show, leave [board] alone until edited
             if (f.needs in off and f.key != "enabled" and not rows.get(f.name)
                     and not edited(fields.get(f.name, ""), shown[f.name])):
                 continue

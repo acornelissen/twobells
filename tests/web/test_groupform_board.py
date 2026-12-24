@@ -1064,3 +1064,13 @@ def test_a_tram_stop_that_isn_t_one_is_refused(tmp_path):
     form, _ = _tram_form(tmp_path)
     errors = form.save(fields_of(form) | {"metro_stops": "T = 1800SB12341"})
     assert "9400ZZMA" in errors["metro_stops"]
+
+
+def test_an_hdmi_screen_can_pause_its_bus_and_clock_pages(tmp_path):
+    form = _form_for(tmp_path, 'theme = "sign"\ndisplay = "hdmi-1280x400"')
+    assert fields_of(form)["pause_pages"] == "false"
+    assert form.save(fields_of(form) | {"pause_pages": "true"}) == {}
+    assert load_config(tmp_path / "config.toml", ENV).board.pause is not None
+    assert fields_of(form)["pause_pages"] == "true"
+    assert "pause_pages" in form.save(fields_of(form) | {"pause_pages": "occasionally"})
+    assert "pause_pages" not in fields_of(_form_for(tmp_path, 'theme = "plain"'))

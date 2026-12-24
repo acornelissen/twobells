@@ -154,6 +154,7 @@ class SignLayout:
     # scrolling setting); e-paper cuts it short, as a screen does without it.
     live: bool = False
     scroll: bool = True
+    limits: dict[str, int] = field(default_factory=dict)
 
     @property
     def scrolls(self) -> bool:
@@ -543,6 +544,7 @@ def sign_layout(view: BoardView, width: int = WIDTH, height: int = HEIGHT) -> Si
             counts[-1] -= 1
     footer_rule = bool(counts) and _fits([section_height(i, c) for i, c in enumerate(counts)], ruled)
     bottom = ruled if footer_rule else footer_y - 2
+    layout.limits = {s.mode: count for s, count in zip(sections, counts, strict=True)}
     strip_xs = _strip_columns(view, columns, width, counts)
     y = _TOP
     for index, (section, cols, count, strip_x) in enumerate(zip(sections, columns, counts, strip_xs, strict=True)):

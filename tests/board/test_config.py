@@ -1143,3 +1143,12 @@ def test_london_stops_come_live_from_tfl_with_their_lines_and_key(tmp_path):
 def test_london_stops_and_keys_that_aren_t_right_are_refused(tmp_path, stops, env, says):
     with pytest.raises(ConfigError, match=says):
         load_config(write(tmp_path, f"[metro]\n[metro.stops]\n{stops}\n"), {**ENV, **env})
+
+
+def test_pause_pages_is_opt_in_and_checked(tmp_path):
+    assert load_config(write(tmp_path, BOARD_BASE), ENV).board.pause is None
+    config = BOARD_BASE + "[board]\npause_pages = "
+    pause = load_config(write(tmp_path, config + "true"), ENV).board.pause
+    assert (pause.before_leave, pause.after_change) == (timedelta(minutes=5), timedelta(minutes=2))
+    with pytest.raises(ConfigError, match="pause_pages must be true or false"):
+        load_config(write(tmp_path, config + '"yes"'), ENV)

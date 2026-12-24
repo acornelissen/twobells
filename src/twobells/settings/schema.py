@@ -399,6 +399,7 @@ BOARD_DEFAULTS: dict = {
     "text_size": 11,
     "bank_holidays": True,
     "scrolling": True,
+    "board": {"pause_pages": False},
     "train": {
         "rows": 3,
         "interval_minutes": 2,
@@ -624,6 +625,10 @@ def fields(display: str = "inky", theme: str = "sign", text_size: int | None = N
               hint="Degrees clockwise, to suit how the display is mounted.",
               options=tuple((r, f"{r}°") for r in rotations), default=board["rotate"],
               page="board", heading="Display"),
+        Field("pause_pages", "board", "board", "pause_pages", "Keep departures in view", on_off, "radios",
+              hint="Skip the bus and clock pages from 5 minutes before you need to leave until departure, "
+                   "and for 2 minutes after a platform change.",
+              options=_ON_OFF, default=board["board"]["pause_pages"], page="board", heading="Display"),
         Field("accent", "board", None, "accent", "Accent colour", _accent(accents), "radios", default="",
               hint="Only reinforces meaning; the words always carry it. The station board look uses amber, "
                    "the TFT and split-flap looks use yellow and the plain look uses red; a colour too faint on the "

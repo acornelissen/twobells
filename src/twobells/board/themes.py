@@ -15,10 +15,21 @@ from PIL.Image import Image
 
 from .names import LOOKS
 from .panel import Panel
-from .render import TEXT_SIZE, Palette, board_frame, render, render_code, render_route, render_setup, route_frame
+from .render import (
+    TEXT_SIZE,
+    Palette,
+    board_frame,
+    calling_section,
+    render,
+    render_code,
+    render_route,
+    render_setup,
+    route_frame,
+    row_limits,
+)
 from .route import RouteView
 from .scroll import Frame
-from .sign import render_route_sign, render_sign, route_sign_frame, sign_frame
+from .sign import render_route_sign, render_sign, route_sign_frame, sign_frame, sign_layout
 from .splitflap import render_route_split_flap, render_split_flap, route_split_flap_frame, split_flap_frame
 from .tft import render_route_tft, render_tft, route_tft_frame, tft_frame
 from .view import PLAIN, SIGN, BoardView, CodeView, SetupView, Wording
@@ -39,6 +50,13 @@ class Theme:
     render_code: Callable[[CodeView, Palette, Panel], Image] = render_code
     # Until the board is set up: where to do it, drawn as the code page is.
     render_setup: Callable[[SetupView, Palette, Panel], Image] = render_setup
+
+    def row_limits(self, view: BoardView, panel: Panel) -> dict[str, int]:
+        """How many rows of each mode fit with this view's extra lines."""
+        if self.name == "sign":
+            return sign_layout(view, panel.width // panel.scale, panel.height // panel.scale).limits
+        calling = calling_section(view.sections, live=view.clock is not None) is not None
+        return row_limits(panel, self.text_size, calling, tuple(s.mode for s in view.sections))
 
     @property
     def label(self) -> str:

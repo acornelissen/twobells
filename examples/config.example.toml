@@ -82,6 +82,9 @@ rotate = 0
 # none. Also When to leave, under What to show on the Board tab. Without it,
 # every mode set up.
 # leave_modes = ["train", "bus"]
+# HDMI only. Keep departures in view from 5 minutes before you need to leave
+# until departure, and for 2 minutes after a platform change.
+# pause_pages = false
 
 # Which views are on: "board" (a Pi only), "dashboard", or both. The setup
 # wizard and the General tab set it. Default: the board on a Pi, the

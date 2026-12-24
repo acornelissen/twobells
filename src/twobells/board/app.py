@@ -146,6 +146,14 @@ _PAGE_S = 10
 
 
 @dataclass(frozen=True)
+class PagePause:
+    """How long an HDMI screen keeps departures in view instead of other pages."""
+
+    before_leave: timedelta
+    after_change: timedelta
+
+
+@dataclass(frozen=True)
 class Board:
     title: str
     sources: list[SourceConfig]
@@ -180,6 +188,7 @@ class Board:
     # The modes it says when to leave for ([board] leave_modes,
     # settings/modes.py); None for every one.
     leave: tuple[str, ...] | None = None
+    pause: PagePause | None = None
 
 
 def reset_code_page(folder: Path, timezone: str) -> Callable[[], CodeView | None]:
@@ -563,6 +572,45 @@ def _last_bus(board: Board, now: datetime) -> str | None:
     return None
 
 
+def _hold_departures(board: Board, state: dict, departures: dict[str, list[Departure]],
+                     view: BoardView, panel: Panel, now: datetime) -> bool:
+    """Pause the page cycle, never the checks or the countdowns. A change
+    stays marked on the train until it leaves, so time each new platform
+    once. Keep only the current trains, in memory like their positions."""
+    pause = board.pause
+    if pause is None:
+        return False
+    limits = board.theme.row_limits(view, panel)
+    minute = now.replace(second=0, microsecond=0)
+    hold = False
+    for section in view.sections:
+        mode = section.mode
+        rows = [d for d in departures[mode] if not d.is_gone(view.updated)]
+        if mode == "train" and "platforms" in board.show:
+            entry = state.setdefault(MEMORY_ONLY, {}).setdefault("train", {})
+            earlier = entry.get("changes", {})
+            changes = {}
+            for index, dep in enumerate(rows):
+                if not section.rows[index].platform_changed:
+                    continue
+                key = dep.service, dep.destination, dep.scheduled, dep.platform
+                changes[key] = earlier.get(key, now)
+                recent = timedelta(0) <= now - changes[key] < pause.after_change
+                if index < limits[mode] and not section.stale and recent:
+                    hold = True
+            entry["changes"] = changes
+        if section.stale or (board.leave is not None and mode not in board.leave):
+            continue
+        for dep in rows[:limits[mode]]:
+            leave = leave_time(dep, board.walk)
+            if leave is None or not dep.can_be_next(minute, minute):
+                continue
+            until = timedelta(minutes=minutes_between(view.updated, leave))
+            if minute + until - now <= pause.before_leave:
+                hold = True
+    return hold
+
+
 def _screen_page(seconds: int, route: bool, clock: bool) -> str:
     """Which page a screen shows `seconds` into the hour: the departures for
     _DEPARTURES_S, then the bus page and the clock page, those it has, for
@@ -727,10 +775,13 @@ def _make(board: Board, state: dict, display: Display, now: datetime, prime: boo
 
     code = _reset_code(board)
     departures_page = code is None and board.setup is None
+    hold = live and _hold_departures(board, state, departures, view, display.panel, now)
     route = (_route_view(board, state, view, now, view.clock)
              if live and departures_page and "bus_page" in board.show else None)
     clock = live and departures_page and "clock_page" in board.show
-    page = _screen_page(now.minute * 60 + now.second, route is not None, clock) if live else "departures"
+    page = "departures"
+    if live and not hold:
+        page = _screen_page(now.minute * 60 + now.second, route is not None, clock)
     shown: BoardView | RouteView | CodeView | SetupView | ClockView
     if code is not None:
         page, shown = "code", code

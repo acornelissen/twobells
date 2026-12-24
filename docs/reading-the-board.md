@@ -130,6 +130,10 @@ The 10.85" display shows the same board with bigger dots and more room, so long 
 
 The screen can redraw every second, so it shows a bit more. **What to show** on the [Board page](settings.md#board) of the settings can leave any of it out but the times, and the board then draws the rest with no gap where it was: platforms, where each train and bus is, the calling-at line, disruption notices, the rain warning, the last bus, the bus page and the clock page, and station announcements, which are off until you tick them. **When to leave** there says which modes get leave times, on e-paper too.
 
+Turn on **Keep departures in view** under **Display** on the Board page to pause the bus and clock pages when it is nearly time to leave. For a 07:12 train with a seven-minute walk, the departures stay on screen from 07:00 through 07:12. If the train runs late, the times move with it. A platform change also keeps the departures on screen for two minutes, even without a walk time.
+
+Only rows that fit on the screen count. Cancelled services and sections marked “not updating” cannot pause the pages. The walk needs a time set and its mode ticked under **When to leave**. Platform changes count while **Platforms** is ticked. The board keeps checking for new times throughout.
+
 ![Departures on the 7.9 inch HDMI screen](images/screen-departures.png)
 
 **Three modes:** a screen has room for trains, buses and trams together in most looks and text sizes ([Modes of transport](configuration.md#modes-of-transport) says which). Each has its section, with at least a row, and its own leave time.

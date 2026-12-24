@@ -62,7 +62,7 @@ from ..sources.transportapi import DEFAULT_BASE_URL as TAPI_BASE_URL
 from ..sources.transportapi import TransportApiBusSource
 from ..sources.weather import OpenMeteoSource
 from ..timetable.route import RouteStop, RouteStrip
-from .app import Board, SourceConfig, Tracker, Weather, reset_code_page
+from .app import Board, PagePause, SourceConfig, Tracker, Weather, reset_code_page
 from .names import DISPLAY_PANELS, themes_for
 from .positions import Positions
 from .themes import theme_named, with_text_size
@@ -371,7 +371,7 @@ def _rotate(data: dict, epaper: bool) -> int:
 
 # What [board] may hold: what the board shows (settings/show.py) and its
 # modes (settings/modes.py).
-_BOARD_KEYS = {"show", "modes", "leave_modes"}
+_BOARD_KEYS = {"show", "modes", "leave_modes", "pause_pages"}
 
 
 def _board_show(data: dict) -> frozenset[str]:
@@ -494,6 +494,7 @@ def settings_from(
     # Where the settings site leaves a reset code: beside the state file, in the store.
     folder = state_dir(data)
     shown = _board_show(data)
+    pause = flag(data.get("board", {}), "pause_pages", BOARD_DEFAULTS["board"]["pause_pages"], "[board] ")
     # Only a screen speaks; the quiet hours are read only for its speaker.
     speaks = "announce_speaker" in shown and not DISPLAY_PANELS[display].epaper
     board = Board(
@@ -510,6 +511,7 @@ def settings_from(
         show=shown,
         quiet=_quiet_hours(data) if speaks else (),
         scrolling=flag(data, "scrolling", BOARD_DEFAULTS["scrolling"]),
+        pause=PagePause(timedelta(minutes=5), timedelta(minutes=2)) if pause else None,
         modes=shown_modes,
         leave=mode_list.leave(data, "board"),
     )

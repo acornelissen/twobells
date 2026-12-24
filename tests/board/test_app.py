@@ -2644,3 +2644,96 @@ def test_an_unwritable_card_does_not_force_the_same_redraw_each_minute(tmp_path)
         assert kept.keep(state)
         last = state["last_render"]
     assert len(display.shown) == 1
+
+
+def pausing(board):
+    from twobells.board.app import PagePause
+
+    return dataclasses.replace(board, show=board.show | {"clock_page"},
+                               pause=PagePause(timedelta(minutes=2), timedelta(seconds=30)))
+
+
+def test_departures_stay_from_before_the_walk_until_the_train_has_gone():
+    trains, board, _, state = minutely(walk=WalkTimes(train=2))
+    trains.departures = [train("07:05")]
+    # Each of these seconds would otherwise be on the clock page.
+    assert pages(pausing(board), state, FakeScreen(), THU_0700, [49, 65, 190, 315, 365]) == [
+        "clock", "departures", "departures", "departures", "clock"]
+
+
+def test_departures_replace_the_bus_page_for_a_walk_to_the_bus():
+    board, _, state = tracked_setup([bus_on("341", "07:09")])
+    board = dataclasses.replace(pausing(board), walk=WalkTimes(bus={"*": 7}))
+    assert run_once(board, state, FakeScreen(), ROUTE_TIME).page == "departures"
+    assert run_once(dataclasses.replace(board, leave=("train",)), state, FakeScreen(), ROUTE_TIME).page == "route"
+
+
+@pytest.mark.parametrize("departure", [train("07:03", "07:30", Status.LATE), train("07:03", status=Status.CANCELLED)])
+def test_a_cancelled_or_retimed_train_does_not_hold_the_board_for_its_booked_time(departure):
+    trains, board, _, state = minutely(walk=WalkTimes(train=2))
+    trains.departures = [departure]
+    assert run_once(pausing(board), state, FakeScreen(), ROUTE_TIME).page == "clock"
+
+
+def test_a_platform_change_pauses_once_even_if_its_mark_stays():
+    trains, board, _, state = minutely()
+    board = pausing(board)
+    trains.departures = [at_platform("1")]
+    assert run_once(board, state, FakeScreen(), THU_0700).page == "departures"
+    trains.departures = [at_platform("2")]
+    assert pages(board, state, FakeScreen(), THU_0700, [65, 94, 95, 140]) == [
+        "departures", "departures", "clock", "clock"]
+    trains.departures = [at_platform("3")]
+    assert run_once(board, state, FakeScreen(), THU_0700 + timedelta(seconds=215)).page == "departures"
+
+
+def test_the_pause_never_hides_a_reset_code_or_setup():
+    trains, board, _, state = minutely(walk=WalkTimes(train=2))
+    trains.departures = [train("07:04")]
+    board = pausing(board)
+    setup_page = SetupView("http://twobells.local:8091/settings/setup/")
+    waiting = dataclasses.replace(board, setup=setup_page, reset_code=Waiting(CODE))
+    assert run_once(waiting, state, FakeScreen(), ROUTE_TIME).page == "code"
+    assert run_once(dataclasses.replace(waiting, reset_code=None), state, FakeScreen(), ROUTE_TIME).page == "setup"
+
+
+def test_a_hidden_platform_change_does_not_pause_the_clock():
+    trains, board, _, state = minutely()
+    board = dataclasses.replace(pausing(board), show=(board.show | {"clock_page"}) - {"platforms"})
+    trains.departures = [at_platform("1")]
+    run_once(board, state, FakeScreen(), THU_0700)
+    trains.departures = [at_platform("2")]
+    assert run_once(board, state, FakeScreen(), THU_0700 + timedelta(seconds=65)).page == "clock"
+
+
+def test_a_failed_train_feed_stops_holding_the_clock_when_it_goes_stale():
+    trains, board, _, state = minutely(walk=WalkTimes(train=8))
+    trains.departures = [train("07:10")]
+    board = pausing(board)
+    run_once(board, state, FakeScreen(), THU_0700)
+    trains.error = OSError("network down")
+    assert pages(board, state, FakeScreen(), THU_0700, [190, 365]) == ["departures", "clock"]
+
+
+@pytest.mark.parametrize("look", ["plain", "sign", "flap", "tft"])
+def test_a_hidden_train_never_holds_the_departures_page(look):
+    from twobells.board.themes import theme_named
+
+    trains, _, board, _, state = setup()
+    board = dataclasses.replace(pausing(board), theme=theme_named(look), walk=WalkTimes(train=2))
+    # The first three rows have no leave time. The fourth doesn't fit.
+    trains.departures = [train(f"07:0{i}", status=Status.CANCELLED) for i in (1, 2, 3)] + [at_platform("1", "07:04")]
+    assert run_once(board, state, FakeScreen(), ROUTE_TIME).page == "clock"
+    trains.departures[-1] = at_platform("2", "07:04")
+    assert run_once(board, state, FakeScreen(), ROUTE_TIME, prime=True).page == "clock"
+
+
+def test_the_walk_can_start_before_midnight_for_a_train_tomorrow():
+    trains, board, _, state = minutely(walk=WalkTimes(train=4))
+    trains.departures = [train("00:02")]
+    board = pausing(board)
+    now = at("23:56") + timedelta(seconds=5)  # clock page
+    assert run_once(board, state, FakeScreen(), now, prime=True).page == "departures"
+    midnight = THU_0700.replace(hour=0, second=20) + timedelta(days=1)
+    assert run_once(board, state, FakeScreen(), midnight).page == "departures"
+    assert run_once(board, state, FakeScreen(), midnight + timedelta(minutes=3, seconds=-10)).page == "clock"

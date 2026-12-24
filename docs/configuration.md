@@ -96,6 +96,8 @@ show = ["next_to_catch", "where", "disruptions", "weather", "last_buses", "area_
 
 The example above is The usual preset; `show = []` is Just the times (the dashboard's adds `next_to_catch`), and every item but `announce_speaker` is Everything. The [setup wizard](setup-wizard.md) saves one of the presets for each view, The usual unless you pick another. `announce_speaker` is the HDMI screen's [station announcements](displays.md#station-announcements-on-a-screen) through a speaker: no preset has it, so it is on only when a list names it. Without a list, a view shows everything, except the board's clock page, which shows only with the older `clock_page = true`, and its announcements. Once the board has a list, `clock_page` is ignored: the list says.
 
+On an HDMI screen, set `pause_pages = true` in `[board]` to [keep departures in view](reading-the-board.md#the-hdmi-screen) from five minutes before you need to leave until departure, and for two minutes after a platform change. It defaults to `false` and is independent of the presets.
+
 Beside each list, `leave_modes` names the modes that view gives leave times for: the board's "Leave by" and "Leave in" (**When to leave** on the Board page), and the modes the dashboard's Next to catch picks from (its tickboxes on the Dashboard page). The dashboard's rows keep their leave times whatever it says.
 
 ```toml
