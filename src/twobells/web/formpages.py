@@ -501,7 +501,8 @@ class FormPages:
         return redirect(self._prefix + "/login", {"Set-Cookie": self._sessions.expired_cookie()})
 
     def save(self, fields: dict[str, str], headers: Headers, page: SettingsPage | None = None,
-             title: str | None = None, where: str | None = None, here: str = "") -> Reply:
+             title: str | None = None, where: str | None = None, here: str = "",
+             preview: Callable[[str, dict[str, str]], tuple[int, str]] | None = None) -> Reply:
         """A settings form (`page`, or the one given at the start), from a
         signed-in session with its token. Saved, it redirects to `where`
         (the page's address, or the prefix) with ?saved, whose page says
@@ -519,8 +520,13 @@ class FormPages:
         title = title or wording.title
         if not csrf_matches(session, fields.get("csrf", "")):
             return self._out_of_date(page, session.csrf, title, where or self._prefix)
-        # Its own token: the owner pressed Save, so the session is extended, whatever the form says.
         fields.pop("csrf", None)
+        if "review" in fields:
+            if fields.pop("review") != "preview" or preview is None:
+                return Reply(400, b"Bad request")
+            status, body = preview(session.csrf, fields)
+            return self._signed_in_html(status, f"Preview – {title}", page, session.csrf, body)
+        # Only Save extends the session. Preview leaves even the session file alone.
         return self.keep_signed_in(headers, self._save(fields, session.csrf, page, title, where or self._prefix))
 
     def _save(self, fields: dict[str, str], csrf: str, page: SettingsPage, title: str, where: str) -> Reply:

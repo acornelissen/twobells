@@ -57,8 +57,54 @@ function minutesText(key) {
   return minutes === undefined ? "no walk time" : `${minutes} min walk`;
 }
 
+// Call out changes people might miss in the list of new settings below.
+// Match stops by code so a new label is not mistaken for a different stop.
+function reviewChanges() {
+  const changes = [];
+  const saved = state.saved;
+  const walk = (name, code, before) => {
+    const after = state.walkMinutes[code] ?? null;
+    if (before !== after) {
+      const words = (minutes) => minutes === null ? "no walk time" : `${minutes} min`;
+      changes.push(`Walk to ${name} changes from ${words(before)} to ${words(after)}.`);
+    }
+  };
+  const stops = (kind, before, after, key) => {
+    for (const stop of before) {
+      const kept = after.find((item) => item[key] === stop[key]);
+      const name = `${kind} ${stop.label} (${stop.name || stop[key]})`;
+      if (!kept) changes.push(`Remove ${name}.`);
+      else {
+        if (stop.label !== kept.label) changes.push(`Relabel ${name} as ${kept.label}.`);
+        walk(name, stop[key], stop.walk);
+      }
+    }
+  };
+  if (state.only !== "stops") {
+    if (saved.station && saved.station.crs !== state.station?.crs) {
+      changes.push(state.station ? `Change station from ${saved.station.name} to ${state.station.name}.`
+        : `Switch off trains from ${saved.station.name}.`);
+    } else if (saved.station) walk(saved.station.name, saved.station.crs, saved.station.walk);
+    if (state.station && saved.filter && saved.filter.crs !== state.filter?.crs) {
+      changes.push(`Remove the filter for trains calling at ${saved.filter.name}.`);
+    }
+  }
+  if (state.only !== "station") stops("bus stop", saved.stops, state.chosen, "atco");
+  if (!state.only) {
+    stops("tram stop", saved.trams, state.chosenTrams, "code");
+    for (const view of state.views) {
+      if (state.askViews && state.viewsOn.includes(view.name) && !state.chosenViews.includes(view.name)) {
+        changes.push(`Switch off ${view.label.toLowerCase()}.`);
+      }
+    }
+  }
+  fill($("changes-list"), changes.map((words) => h("li", {}, words)));
+  $("changes").hidden = !changes.length;
+}
+
 export function enterFinish() {
   go("finish");
+  reviewChanges();
   const keys = Object.keys(pastedKeys()).map((name) => (state.keys.find((k) => k.name === name) || {}).label || name);
   // A shortcut shows, and saves, only its own part.
   const shows = (part) => !state.only || state.only === part;

@@ -83,7 +83,6 @@ from .formpages import (
     FormPages,
     Headers,
     Reply,
-    SettingsPage,
     SetupSteps,
     Wording,
     compact_json,
@@ -95,6 +94,7 @@ from .formpages import (
 from .formpages import WIZARD_TYPES as _CONTENT_TYPES
 from .groupform import GroupForm
 from .keyspage import KeysPage
+from .preview import Previews
 
 if TYPE_CHECKING:
     from ..dashboard.snapshot import SnapshotSource
@@ -299,18 +299,19 @@ class SettingsSite:
         self.sessions = Sessions(clock, cookie_name=COOKIE_NAME, cookie_path=PREFIX, password=self.password,
                                  file=store.sessions_file)
         self.lockout = Lockout(clock)
-        self._forms: dict[str, SettingsPage] = {
+        self._previews = Previews(TAB_PATHS["board"] + "/preview/")
+        self._forms = {
             tab: GroupForm(store, (tab,), TAB_PATHS[tab], store.env, install=install, noun=install.noun,
                            header=lambda csrf, tab=tab: self._header(tab, csrf), footer=self._footer,
-                           applies=applies(install), setup=SETUP, overview=PREFIX)
+                           applies=applies(install), setup=SETUP, overview=PREFIX,
+                           previews=self._previews)
             for tab in TABS[1:] if tab != "keys"
         }
-        self._forms["overview"] = Overview(self)
         self._keys = KeysPage(store, TAB_PATHS["keys"], store.env, install=install,
                               header=lambda csrf: self._header("keys", csrf), footer=self._footer,
                               applies=applies(install), test_key=self._test_key, clock=clock)
         self._pages = FormPages(
-            self._forms["overview"], self.password, self.sessions, self.lockout,
+            Overview(self), self.password, self.sessions, self.lockout,
             codes or ResetCodes(store.folder, to_board=self.to_board, zone=store.zone),
             FormTokens(clock, cookie_name=FORM_COOKIE_NAME, cookie_path=PREFIX, key_file=store.form_key_file),
             lambda: wording(install, self.to_board(), self._running()), prefix=PREFIX, shell=shell,
@@ -437,7 +438,7 @@ class SettingsSite:
                                         here=NEXT_NAMES[tab])
         if tab is not None:
             return self._pages.save(fields, headers, self._forms[tab], self._title(tab), TAB_PATHS[tab],
-                                    here=NEXT_NAMES[tab])
+                                    here=NEXT_NAMES[tab], preview=self._forms[tab].preview)
         return Reply(404, b"Not Found")
 
     def _used(self, headers: Headers, reply: Reply) -> Reply:
@@ -466,6 +467,10 @@ class SettingsSite:
             reply = self._pages.settings_page(headers, page, self._title(tab),
                                               saved=opened and query in ("saved", "tested"), here=NEXT_NAMES[tab])
             return self._used(headers, reply) if opened else reply
+        if path.startswith(self._previews.prefix):
+            session = self.sessions.get(self.sessions.token_from(headers.get("Cookie")))
+            image = self._previews.read(session.csrf, path) if session else None
+            return Reply(200, image, "image/png") if image else Reply(404, b"Not Found")
         if path == PREFIX + "/":
             return redirect(PREFIX)
         if path == PREFIX + "/login":

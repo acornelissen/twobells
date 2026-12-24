@@ -1138,7 +1138,8 @@ def test_the_save_bar_says_when_changes_take_effect_before_saving(make):
         page = running("GET", "/settings/general", cookie=running.session())[1]
         bar = re.search(r'<div class="savebar">(.*?)</div>', page).group(1)
         assert bar.startswith(f'<p class="applies" id="applies">{words}')
-        assert bar.endswith('<button type="submit" class="primary" aria-describedby="applies">Save changes</button>')
+        assert bar.endswith('<button type="submit" class="primary" aria-describedby="applies">Save changes</button>'
+                            '<button type="submit" name="review" value="preview">Review changes</button>')
 
 
 # Saving
@@ -2882,3 +2883,112 @@ def test_missing_departure_help_is_only_on_the_signed_in_overview(signed):
     response, page = signed("GET", "/settings", cookie=cookie)
     assert response.status == 200 and "<summary>Missing a departure?</summary>" in page
     assert "rail-key-1234567" not in page and "bods-key-7654321" not in page
+
+
+def _preview_image(running, path, cookie):
+    conn = http.client.HTTPConnection("127.0.0.1", running.port, timeout=10)
+    try:
+        conn.request("GET", path, headers={"Cookie": cookie})
+        response = conn.getresponse()
+        return response, response.read()
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("display,theme,size", [
+    ("inky", "plain", (250, 122)), ("inky-phat-v1", "sign", (212, 104)),
+    ("waveshare-10in85g", "sign", (1360, 480)), ("hdmi-1280x400", "tft", (1280, 400)),
+    ("hdmi-1920x440", "flap", (1920, 440)),
+])
+def test_preview_draws_the_unsaved_look_on_the_configured_panel_without_writing(make, display, theme, size):
+    from io import BytesIO
+
+    from PIL import Image
+
+    running = make(install="pi", config=f'display = "{display}"\n' + CONFIG)
+    cookie = running.session()
+    path = "/settings/board"
+    page = running("GET", path, cookie=cookie)[1]
+    assert '<button type="submit" name="review" value="preview">Preview</button>' in page
+    fields = fields_from(page) | {"csrf": running.csrf(cookie), "theme": theme, "board_train_rows": "2"}
+
+    def files():
+        return {p.name: p.read_bytes() for p in running.folder.iterdir() if p.is_file()}
+
+    before = files()
+    response, review = running("POST", path, fields | {"review": "preview"}, cookie=cookie)
+    assert response.status == 200 and response.getheader("Set-Cookie") is None
+    assert 'id="preview-title" tabindex="-1" autofocus' in review
+    assert "Nothing has been saved" in review and "Trains shown, 3 to 2" in review
+    assert "data-unsaved" in review and fields_from(review)["theme"] == theme
+    assert "rail-key-" not in review and "bods-key-" not in review
+    address = re.search(r'<img src="(/settings/board/preview/[0-9a-f]+\.png)"', review).group(1)
+    response, image = _preview_image(running, address, cookie)
+    assert response.status == 200 and response.getheader("Content-Type") == "image/png"
+    assert response.getheader("Cache-Control") == "no-store"
+    with Image.open(BytesIO(image)) as png:
+        assert png.size == size and png.format == "PNG"
+        assert len(png.getcolors()) >= 2
+    assert files() == before
+    assert _preview_image(running, address, "")[0].status == 404
+    assert _preview_image(running, address, running.session())[0].status == 404
+    assert running("POST", path, fields, cookie=cookie)[0].status == 303
+    assert running.saved()["theme"] == theme and running.saved()["train"]["rows"] == 2
+
+
+def test_preview_requires_a_session_and_token_and_checks_the_fields(pi_signed):
+    cookie = pi_signed.session()
+    path = "/settings/board"
+    fields = fields_from(pi_signed("GET", path, cookie=cookie)[1]) | {"csrf": pi_signed.csrf(cookie), "review": "preview"}
+    assert pi_signed("POST", path, fields)[0].status == 303
+    assert pi_signed("POST", path, fields, cookie=cookie, origin="https://example.org")[0].status == 403
+    assert pi_signed("POST", path, fields | {"csrf": "wrong"}, cookie=cookie)[0].status == 403
+    assert pi_signed("POST", path, fields | {"review": "unknown"}, cookie=cookie)[0].status == 400
+    response, page = pi_signed("POST", path, fields | {"board_train_rows": "999"}, cookie=cookie)
+    assert response.status == 422 and "Trains shown" in page and 'class="board-preview"' not in page
+    assert not pi_signed.store.settings_file.exists()
+
+
+def test_preview_reports_leaving_time_changes_even_when_everything_else_stays_the_same(pi):
+    cookie = pi.session()
+    path = "/settings/board"
+    fields = fields_from(pi("GET", path, cookie=cookie)[1])
+    del fields["board_show-leave-train"]
+    response, page = pi("POST", path, fields | {"csrf": pi.csrf(cookie), "review": "preview"}, cookie=cookie)
+    assert response.status == 200 and "When to leave" in page.split("</section>", 1)[0]
+    assert "No changes." not in page
+
+
+def test_board_preview_uses_defaults_for_missing_rows_and_counts_hidden_departures():
+    from twobells.web.preview import Previews
+
+    # The plain pHAT fits only two buses below three trains. The sign can fit all three.
+    data = {**tomllib.loads(CONFIG), "theme": "plain"}
+    settings = settings_from(data, {"BODS_API_KEY": "test"})
+    previews = Previews("/settings/board/preview/")
+    figure = previews.board("token", settings, data)
+    assert "Buses" in figure and "1 hidden" in figure
+    for look in ("plain", "sign"):
+        large = {**data, "theme": look, "train": {**data["train"], "rows": 6}}
+        figure = previews.board("token", settings_from(large, {"BODS_API_KEY": "test"}), large)
+        assert "Trains" in figure and "of 6" in figure and "hidden" in figure
+
+
+@pytest.mark.parametrize("tab,edits,expected", [
+    ("general", {"scrolling": "false"}, "Long text"),
+    ("trains-and-buses", {"title": "Private name", "train_walk_minutes": "9"}, "Walk to the station"),
+    ("dashboard", {"dashboard_show_preset": "times"}, "Weather off"),
+])
+def test_other_settings_pages_review_the_changes_without_saving(dash, tab, edits, expected):
+    path = "/settings/" + tab
+    cookie = dash.session()
+    page = dash("GET", path, cookie=cookie)[1]
+    assert page.index("Save changes</button>") < page.index("Review changes</button>")
+    fields = fields_from(page) | edits | {"csrf": dash.csrf(cookie), "review": "preview", "RDM_API_KEY": "ignored-key"}
+    response, review = dash("POST", path, fields, cookie=cookie)
+    assert response.status == 200 and 'class="board-preview"' not in review
+    summary = review.split("</section>", 1)[0]
+    assert expected in summary and "Nothing has been saved." in summary
+    assert "Private name" not in summary and "ignored-key" not in review and "rail-key-" not in review
+    assert not dash.store.settings_file.exists() and not dash.store.secrets_file.exists()
+    assert "Review changes" not in dash("GET", "/settings/keys", cookie=cookie)[1]

@@ -2637,3 +2637,40 @@ def test_back_during_a_tram_retry_stays_on_the_previous_step():
         console.log(JSON.stringify(shown()));
     """, saved=SAVED_TRAM, station=FILTER_MAN, trams=None)
     assert found == ["step-stops"]
+
+
+@needs_node
+def test_check_and_save_flags_removed_and_relabelled_stops_and_replaced_walks():
+    found = run_wizard("""
+        const { enterFinish } = await import("./finish.js");
+        state.home = {label: "Home"};
+        state.station = state.saved.station;
+        state.chosen = [{...state.saved.stops[0], label: "B"}];
+        state.walkMinutes = {GLO: 0, "1800SB12341": 9};
+        state.chosenViews = ["dashboard"];
+        enterFinish();
+        const changed = $("changes-list").textContent;
+        state.chosen = state.saved.stops;
+        state.chosenViews = ["board"];
+        state.filter = state.saved.filter;
+        state.walkMinutes = {GLO: 6, "1800SB12341": 3};
+        enterFinish();
+        console.log(JSON.stringify({changed, hidden: $("changes").hidden, cleared: $("changes-list").textContent}));
+    """)
+    assert "Remove bus stop Z (1800SB99999)" in found["changed"]
+    assert "Relabel bus stop A (Station Road) as B" in found["changed"]
+    assert "from 6 min to 0 min" in found["changed"] and "from 3 min to 9 min" in found["changed"]
+    assert "Manchester Piccadilly" in found["changed"] and "Switch off the board" in found["changed"]
+    assert found["hidden"] and not found["cleared"]
+
+
+@needs_node
+def test_station_shortcut_reports_only_what_it_can_switch_off():
+    found = run_wizard("""
+        const { enterFinish } = await import("./finish.js");
+        state.station = null;
+        state.filter = null;
+        enterFinish();
+        console.log(JSON.stringify($("changes-list").textContent));
+    """, "?step=station", saved={**SAVED_NOW, "trams": SAVED_TRAM["trams"]})
+    assert found == "Switch off trains from Glossop."

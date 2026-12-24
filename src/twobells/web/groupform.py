@@ -48,6 +48,7 @@ from .icons import icon
 if TYPE_CHECKING:
     from ..settings.installs import Install
     from ..settings.store import Store
+    from .preview import Previews
 
 # Each section's one-line description, by (page, heading).
 NOTES: dict[tuple[str, str], str] = {
@@ -191,7 +192,7 @@ class GroupForm:
     def __init__(self, store: Store, pages: Sequence[str], action: str,
                  load_secrets: Callable[[], Mapping[str, str]], *, install: Install, noun: str,
                  header: Callable[[str], str] = lambda csrf: "", footer: Callable[[], str] = lambda: "",
-                 applies: str = "", setup: str = "", overview: str = "") -> None:
+                 applies: str = "", setup: str = "", overview: str = "", previews: Previews | None = None) -> None:
         # Not the overview, nor the keys page: it is a keyspage.KeysPage.
         unknown = set(pages) - {page for page in schema.PAGES[1:] if page != "keys"}
         if unknown:
@@ -207,6 +208,7 @@ class GroupForm:
         self._applies = applies
         self._setup = setup
         self._overview = overview
+        self._previews = previews
 
     # Reading
 
@@ -303,19 +305,13 @@ class GroupForm:
     def _loads(self, data: dict, env: Mapping[str, str]) -> None:
         check_views(data, env, self._store.folder, self._install)
 
-    def save(self, fields: dict[str, str], changed: list[str] | None = None) -> dict[str, str]:
-        """Save the fields; field name -> error, or empty when saved. Once
-        saved, what changed is added to `changed` in words, if given."""
-        try:
-            data, broken = self._read()
-        except (OSError, ConfigError) as error:
-            return {"_form": f"Not saved: the settings can't be read ({error})"}
-        form = self._fields(data, fields.get("theme", ""), fields.get("text_size"))
+    def _changes(self, data: dict, fields: dict[str, str], form: list[Field],
+                 shown: dict[str, str]) -> tuple[dict, dict[str, str]]:
+        """Read a submission once, the same for a preview and a save."""
         # A section switched off keeps what is saved for it, for switching it back on:
         # a field left as shown is left alone, unchecked (it may be the template's
         # placeholder), and one changed is checked and saved, as with it on.
         off = {f.needs for f in form if f.key == "enabled" and fields.get(f.name) == "false"}
-        shown = self._current(data)
         # Time windows come as rows: made into one window a line, as a text area sent them, and each
         # row's mistakes, which count as a change.
         fields = dict(fields)
@@ -364,6 +360,44 @@ class GroupForm:
             errors |= self._views(fields, changes)
         if "trains_buses" in self._pages:
             errors |= neither_on(data, fields, self._noun)
+        return changes, errors
+
+    def preview(self, csrf: str, fields: dict[str, str]) -> tuple[int, str]:
+        """Check the submitted fields without writing the overlay or running any source."""
+        try:
+            data, _ = self._read()
+            form = self._fields(data, fields.get("theme", ""), fields.get("text_size"))
+            before = self._current(data)
+            changes, errors = self._changes(data, fields, form, before)
+            if not errors:
+                candidate = self._store.placed(merge(data, changes))
+                env = self._load_secrets()
+                self._loads(candidate, env)
+                image = ""
+                if "board" in self._pages and self._previews:
+                    image = self._previews.board(csrf, settings_from(candidate, env), candidate)
+                summary = self._changed(form, before, self._current(candidate), details=True)
+                items = "".join(f"<li>{html.escape(item)}</li>" for item in summary)
+                words = f"<ul>{items}</ul>" if items else "<p>No changes.</p>"
+                heading = "Preview" if image else "Review changes"
+                review = ('<section class="preview" aria-labelledby="preview-title">'
+                          f'<h2 id="preview-title" tabindex="-1" autofocus>{heading}</h2>'
+                          f'<p>Nothing has been saved.</p>{image}{words}</section>')
+                return 200, review + self.render(csrf, values=fields)
+        except (ConfigError, OSError, KeyError, TypeError, ValueError):
+            errors = {"_form": "Could not preview these settings. Check the settings and try again."}
+        return 422, self.render(csrf, errors=errors, values=fields)
+
+    def save(self, fields: dict[str, str], changed: list[str] | None = None) -> dict[str, str]:
+        """Save the fields; field name -> error, or empty when saved. Once
+        saved, what changed is added to `changed` in words, if given."""
+        try:
+            data, broken = self._read()
+        except (OSError, ConfigError) as error:
+            return {"_form": f"Not saved: the settings can't be read ({error})"}
+        form = self._fields(data, fields.get("theme", ""), fields.get("text_size"))
+        shown = self._current(data)
+        changes, errors = self._changes(data, fields, form, shown)
         if errors:
             return errors
         # Merged into what is saved, so settings this form doesn't show (setup's
@@ -374,28 +408,59 @@ class GroupForm:
         except OverlayError as error:
             return {"_form": str(error)}
         if changed is not None:
-            changed.extend(self._changed(form, shown))
+            try:
+                after = self._current(self._read()[0])
+            except (OSError, ConfigError):
+                return {}
+            changed.extend(self._changed(form, shown, after))
         return {}
 
-    def _changed(self, form: list[Field], before: dict[str, str]) -> list[str]:
+    def _changed(self, form: list[Field], before: dict[str, str], after: dict[str, str], *,
+                 details: bool = False) -> list[str]:
         """What a save changed, in words: each field's label, and its old and
         new values unless it is free text."""
-        try:
-            after = self._current(self._read()[0])
-        except (OSError, ConfigError):
-            return []
         said = []
         for f in form:
             if f.kind == "modes" and f.name not in after:
                 continue  # a mode switched off leaves nothing to choose between: the list itself is as it was
+            if details and f.kind == "per_stop":
+                prefix = f"{f.name}_"
+                for name in sorted(before.keys() | after.keys()):
+                    if not name.startswith(prefix):
+                        continue
+                    old, new = before.get(name, ""), after.get(name, "")
+                    if old != new:
+                        said.append(f"{f.heading} – Walk to stop {name[len(prefix):]}, "
+                                    f"{_words(f, old)} to {_words(f, new)}")
+                continue
+            if details and f.kind in ("show", "modes"):
+                # The short notice after a save names the group. Before it,
+                # spell out each switch affected, including by a preset.
+                boxes = {}
+                if f.kind == "show":
+                    boxes = {f"{f.name}-{item.key}": item.label for item in show.items(f.group)}
+                    label = "When to leave" if f.group == "board" else "Next to catch"
+                    boxes |= {f"{f.name}-leave-{mode.key}": f"{label} for {mode.noun}" for mode in modes.MODES}
+                else:
+                    boxes = {f"{f.name}-{mode.key}": mode.label for mode in modes.MODES}
+                for name, label in boxes.items():
+                    if before.get(name) != after.get(name):
+                        said.append(f"{label} {'on' if after.get(name) else 'off'}")
+                continue
+            if f.kind == "show":
+                # A mode itself switched off loses its box, not its saved leave setting.
+                leave = (f"{f.name}-leave-{mode.key}" for mode in modes.MODES)
+                if any(name in before and name in after and before[name] != after[name] for name in leave):
+                    said.append("When to leave" if f.group == "board" else "Next to catch")
             old, new = before.get(f.name, ""), after.get(f.name, "")
             same = not edited(old, new) if f.kind in ("text", "area", "windows", "per_stop") else old == new
             if same:
                 continue
+            label = f"{f.heading} – {f.label}" if details and f.heading != f.label else f.label
             if f.kind in ("text", "area", "windows", "per_stop", "show", "modes"):
-                said.append(f.label)
+                said.append(label)
             else:
-                said.append(f"{f.label}, {_words(f, old)} to {_words(f, new)}")
+                said.append(f"{label}, {_words(f, old)} to {_words(f, new)}")
         return said
 
     def _views(self, fields: dict[str, str], changes: dict) -> dict[str, str]:
@@ -564,6 +629,9 @@ class GroupForm:
                        '<button type="submit" class="primary" aria-describedby="applies">Save changes</button>')
         else:
             out.append('<button type="submit" class="primary">Save changes</button>')
+        if self._previews:
+            label = "Preview" if "board" in self._pages else "Review changes"
+            out.append(f'<button type="submit" name="review" value="preview">{label}</button>')
         out.append("</div>")
         out.append("</form>")
         return "".join(out)

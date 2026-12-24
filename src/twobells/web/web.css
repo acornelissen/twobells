@@ -410,3 +410,11 @@ code { font-family: var(--mono); font-size: 0.9375em; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* Review the submitted settings above the form, before saving. */
+.preview { margin-bottom: var(--s-5); padding: var(--s-4); background: var(--surface); border-radius: var(--r-md); }
+.preview h2 { margin-top: 0; }
+.board-preview { margin: var(--s-4) 0; }
+.board-preview img { display: block; width: 100%; height: auto; border: 1px solid var(--edge); }
+.board-preview figcaption { margin-top: var(--s-2); color: var(--muted); font-size: var(--t-sm); }
+.savebar button + button { margin-left: 0; }

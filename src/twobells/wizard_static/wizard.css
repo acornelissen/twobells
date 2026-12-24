@@ -327,6 +327,9 @@ button[aria-pressed="true"] { color: var(--accent-fg); background: var(--accent)
 
 /* Finishing */
 
+#changes { border-left: 0.25rem solid var(--accent); padding-left: var(--s-4); margin-bottom: var(--s-5); }
+#changes h3 { margin: 0; font-size: var(--t-md); }
+#changes ul { margin: var(--s-2) 0 0; padding-left: var(--s-5); }
 .summary-list { margin: 0 0 var(--s-5); }
 .summary-list dt { font-weight: 600; margin-top: var(--s-3); }
 .summary-list dd { margin: 0.125rem 0 0; }
