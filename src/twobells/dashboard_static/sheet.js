@@ -40,7 +40,7 @@ export function setUpSheet(remindChanged) {
   });
   $("sheet-remind").addEventListener("click", () => {
     if (!openId || !openRow) return;
-    toggle(openId, openRow, (text) => setText($("remind-note"), text));
+    toggle(openId, openRow, (text) => setText($("remind-note"), text), openMode);
     drawRemind(openRow);
     onRemind();
   });

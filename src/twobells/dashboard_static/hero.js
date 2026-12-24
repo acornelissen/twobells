@@ -157,7 +157,7 @@ export function setUpHero(remindChanged) {
   onRemind = remindChanged;
   $("leave-remind").addEventListener("click", () => {
     if (!shown || !validId(shown.row.id)) return;
-    toggle(shown.row.id, shown.row, drawRemind);
+    toggle(shown.row.id, shown.row, drawRemind, shown.mode);
     drawRemind();
     onRemind();
   });

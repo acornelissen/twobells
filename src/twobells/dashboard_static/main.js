@@ -14,6 +14,7 @@ import {
 import { tickStrips } from "./strip.js";
 import { renderWeather } from "./weather.js";
 import { noteSnapshot } from "./live.js";
+import { setUpReminders } from "./reminders.js";
 import { isOn, tickAlerts, watchAlerts } from "./alerts.js";
 import { renderHero, setUpHero } from "./hero.js";
 import { openSheet, refreshSheet, setUpSheet } from "./sheet.js";
@@ -152,7 +153,10 @@ function tick() {
   if (tickBoards()) redrawBoards();
   tickStrips(new Map([...rowsById].map(([id, e]) => [id, e.row])), parseAt(snapshot.generated_at));
   attempt("next to catch", () => renderHero(rowsById, heroContext()));
-  if (!kiosk && shows("remind")) tickAlerts(rowsById, snapshot?.metro);
+  if (!kiosk) {
+    if (shows("remind")) tickAlerts(rowsById, snapshot?.metro);
+    updateReminders(rowsById, shows("remind"));
+  }
   if (announcing) {
     const trains = [...rowsById.values()].filter((e) => e.mode === "train").map((e) => e.row);
     attempt("station announcements", () => tickAnnouncements(snapshot, trains, now()));
@@ -193,6 +197,7 @@ if (!kiosk) watchAlerts(() => {
   redrawBoards();
   refreshSheet(rowsById, sheetContext());
 });
+const updateReminders = kiosk ? null : setUpReminders(remindChanged);
 setUpSheet(remindChanged);
 setUpHero(remindChanged);
 setUpMap();

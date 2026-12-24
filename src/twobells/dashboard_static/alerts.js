@@ -2,7 +2,7 @@
 // the in-page alerts they fire.
 
 import { $, h, setText, store, str, num, obj, validId } from "./dom.js";
-import { now, parseAt } from "./time.js";
+import { hhmm, now, parseAt } from "./time.js";
 import { trainNoun, tramNoun } from "./extras.js";
 
 const KEY = "dashboard.alerts";
@@ -19,6 +19,7 @@ function restore(id, value) {
   if (!validId(id)) return;
   if (obj(value) && num(value.expires) > Date.now()) {
     alerts[id] = { expires: value.expires, fired: !!value.fired, cancelled: !!value.cancelled,
+      name: str(value.name).slice(0, 250), original: hhmm(value.original) ? value.original : "",
       prediction: str(value.prediction).slice(0, 200), lost: !!value.lost };
   } else {
     delete alerts[id];
@@ -113,14 +114,14 @@ export function describe(row, mode, where = true) {
 
 // Turns a row's reminder on or off. Runs inside the click, so the browser lets
 // it ask for notification permission; `note` is told what the reminder can do.
-export function toggle(id, row, note = showNote) {
+export function toggle(id, row, note = showNote, mode = "train") {
   if (isOn(id)) {
-    delete alerts[id];
-    save(id);
+    removeReminder(id);
     return false;
   }
   const latest = Math.max(...["leave_at", "expected_at", "scheduled_at"].map((k) => parseAt(row[k]) ?? 0));
   alerts[id] = { expires: Date.now() + Math.max(0, latest - now()) + 60 * 60_000, fired: false, cancelled: false,
+    name: describe(row, mode).slice(0, 250), original: row.leave_at,
     prediction: row.anonymous_prediction === true ? describe(row, "metro", false) : "" };
   save(id);
   if (canNotify() && Notification.permission === "default") {
@@ -213,4 +214,31 @@ export function tickAlerts(rowsById, metro) {
       fireOnce(id, "fired", "Time to leave", `Leave now for ${describe(row, mode)}.`);
     }
   }
+}
+
+export function removeReminder(id) {
+  if (!isOn(id)) return;
+  delete alerts[id];
+  save(id);
+}
+
+function reminderStatus(alert, row) {
+  if (alert.lost) return "Tracking lost. Check departures and set a new reminder.";
+  if (row?.status === "cancelled" || (!row && alert.cancelled)) return "Cancelled";
+  const leave = hhmm(row?.leave_at);
+  const original = hhmm(alert.original);
+  const revised = original && original !== leave ? ` (was ${original})` : "";
+  const time = leave ? `Leave at ${leave}${revised}` : "Leave time unavailable";
+  return alert.fired ? `Reminder sent · ${time}` : time;
+}
+
+export function reminderList(rowsById) {
+  return Object.entries(alerts).map(([id, alert]) => {
+    const entry = rowsById.get(id);
+    return {
+      id, name: entry ? describe(entry.row, entry.mode) : alert.name || alert.prediction || "Departure",
+      status: reminderStatus(alert, entry?.row),
+      time: parseAt(entry?.row.leave_at) ?? parseAt(alert.original) ?? alert.expires,
+    };
+  }).sort((a, b) => a.time - b.time);
 }

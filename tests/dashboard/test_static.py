@@ -4437,7 +4437,7 @@ def test_a_cancelled_reminder_is_titled_by_what_was_cancelled():
 def test_every_dialog_has_a_place_for_alerts():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     dialogs = re.findall(r"<dialog.*?</dialog>", html, re.S)
-    assert len(dialogs) == 2
+    assert len(dialogs) == 3
     for dialog in dialogs:
         assert '<div class="alert-banner" data-alerts role="alert"></div>' in dialog
 
@@ -6096,3 +6096,28 @@ def test_lost_london_prediction_warns_once_only_after_a_successful_refresh():
     """)
     assert found[0] == ""
     assert found[1].count("Tracking lost") == 1 and "Epping" in found[1]
+
+
+@needs_node
+def test_reminder_list_keeps_original_time_when_revised_and_can_remove_missing_departures():
+    found = run_js("""
+        import { reminderList, removeReminder, toggle } from "./alerts.js";
+        const id = "0123456789abcdef";
+        const row = { id, scheduled: "08:00", line: "237", destination: "Glossop",
+                      leave_at: "2032-07-08T07:55:00+01:00" };
+        toggle(id, row, () => {}, "bus");
+        row.leave_at = "2032-07-08T08:04:00+01:00";
+        const rows = new Map([[id, {row, mode: "bus"}]]);
+        const revised = reminderList(rows);
+        row.status = "cancelled";
+        const cancelled = reminderList(rows);
+        const missing = reminderList(new Map());
+        removeReminder(id);
+        console.log(JSON.stringify([revised, cancelled, missing, reminderList(rows)]));
+    """)
+    revised, cancelled, missing, removed = found
+    assert revised[0]["status"] == "Leave at 08:04 (was 07:55)"
+    assert cancelled[0]["status"] == "Cancelled"
+    assert "237 bus to Glossop" in missing[0]["name"]
+    assert "unavailable" in missing[0]["status"]
+    assert removed == []

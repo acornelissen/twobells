@@ -83,4 +83,4 @@ The dashboard links to bustimes.org (a bus's registration) and National Rail (De
 
 ## Reminders in this browser
 
-Reminders stay in this browser. Tabs showing the same dashboard share them through local storage when available. Each entry keeps a departure ID, an expiry time and whether alerts have fired. For TfL departures without a vehicle ID, it also keeps the departure description so it can tell you which prediction it lost. The dashboard clears expired reminders while open or when you next open it.
+Reminders stay in this browser. Tabs showing the same dashboard share them through local storage when available. Each entry keeps a departure ID, the departure description, original leave time, expiry time and whether alerts have fired. For TfL departures without a vehicle ID, it also keeps the departure description so it can tell you which prediction it lost. The dashboard clears expired reminders while open or when you next open it.

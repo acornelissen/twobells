@@ -150,6 +150,7 @@
   <div class="foot-bar">
     <nav class="foot-nav" aria-label="Other pages">
       <ul>
+        <li><button type="button" class="foot-link" id="reminders" hidden>Reminders</button></li>
         <li><a class="foot-link" id="performance-link" href="/performance">Performance</a></li>
         <li><a class="foot-link" id="settings-link" href="/settings" data-port="<!-- settings port -->">Settings</a></li>
       </ul>
@@ -173,6 +174,18 @@
 </footer>
 
 <div id="live" class="vh" aria-live="polite" aria-atomic="true"></div>
+
+<dialog id="reminders-dialog" class="dialog" aria-labelledby="reminders-title">
+  <div class="dialog-inner">
+    <div class="dialog-head">
+      <h2 id="reminders-title" data-dialog-title tabindex="-1">Reminders</h2>
+      <button type="button" class="quiet close" data-close>Close</button>
+    </div>
+    <div class="alert-banner" data-alerts role="alert"></div>
+    <p>Keep Departures open for reminders. These are saved in this browser only.</p>
+    <div id="reminders-list"></div>
+  </div>
+</dialog>
 
 <dialog id="sheet" class="dialog sheet" aria-labelledby="sheet-title">
   <div class="dialog-inner">
