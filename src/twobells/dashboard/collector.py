@@ -72,7 +72,7 @@ from ..sources import holidays as _holidays
 from ..sources.darwin import DetailsSource, DetailsUnavailable, ServiceDetails, ServiceGone, TrainBoard, TrainDetails
 from ..sources.disruptions import BusArea, RailArea, bus_disruptions, train_disruptions
 from ..sources.lastbus import LastBus
-from ..sources.tfl import Arrival
+from ..sources.tfl import MAX_PREDICTIONS, Arrival
 from ..timetable.build import TimetableBusy
 from ..timetable.routesetup import DEFAULT_LIMITS, DocumentLimits
 from .area import area_view, timetable_changes
@@ -260,7 +260,7 @@ def _sentence(text: str) -> str:
     return text[:1].upper() + text[1:]
 
 
-def _track_predictions(before: list[Arrival], arrivals: list[Arrival], now: datetime) -> list[Arrival]:
+def _track_predictions(before: list[Arrival], arrivals: list[Arrival], now: datetime, limit: int) -> list[Arrival]:
     """Keep an anonymous prediction only for a unique match in both directions.
     Never transfer a reminder to the next service once the previous one is due."""
     def nearby(a: Arrival, b: Arrival) -> bool:
@@ -269,7 +269,7 @@ def _track_predictions(before: list[Arrival], arrivals: list[Arrival], now: date
                 and abs(a.expected - b.expected) <= timedelta(minutes=2))
 
     found = []
-    for i, arrival in enumerate(arrivals):
+    for i, arrival in enumerate(arrivals[:limit]):
         if arrival.vehicle:
             found.append(arrival)
             continue
@@ -283,7 +283,8 @@ def _track_predictions(before: list[Arrival], arrivals: list[Arrival], now: date
             identity = row_id("prediction", f"{now.timestamp()}|{i}|{arrival.stop}|{arrival.line_id}|"
                                             f"{arrival.destination}|{arrival.expected}")
         found.append(replace(arrival, prediction_id=identity))
-    return found
+    # Hidden rows can make the next match ambiguous too. They need no identity.
+    return found + arrivals[limit:]
 
 
 class _Paused(Exception):
@@ -474,7 +475,8 @@ class Collector:
             return
         messages = self._tfl_messages
         fresh = messages.last_success is not None and self._clock() - messages.last_success <= TFL_STATUS_KEPT
-        part = tfl_part(self._live_trams.data or [], self._live_trams.status(), messages.data or [] if fresh else [],
+        visible = (self._live_trams.data or [])[:self._options.metro_rows]
+        part = tfl_part(visible, self._live_trams.status(), messages.data or [] if fresh else [],
                         source.label, self._settings.metro_stops, self._tram_names, self._settings.walk, self._tz)
         self._hub.publish("metro", part)
 
@@ -771,7 +773,8 @@ class Collector:
         if source is None:  # pollers() only polls the feeds there are
             return
         try:
-            arrivals = source.arrivals()
+            # The dashboard limit could hide another plausible match at the same stop.
+            arrivals = source.arrivals(rows=MAX_PREDICTIONS * len(self._settings.metro_stops))
         except Exception as error:
             with self._tfl_lock:
                 self._live_trams.failed(error)
@@ -780,7 +783,7 @@ class Collector:
         now = self._clock()
         last = self._live_trams.last_success
         recent = last is not None and 0 <= now.timestamp() - last.timestamp() <= 3 * TFL_SECONDS
-        tracked = _track_predictions(self._live_trams.data if recent else [], arrivals, now)
+        tracked = _track_predictions(self._live_trams.data if recent else [], arrivals, now, self._options.metro_rows)
         with self._tfl_lock:
             self._live_trams.worked(tracked, now)
             self._publish_live_trams()

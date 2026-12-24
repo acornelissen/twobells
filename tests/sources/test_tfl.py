@@ -210,3 +210,12 @@ def test_bad_mode_does_not_hide_other_statuses():
     assert valid
     data.insert(0, {"id": "central", "modeName": {}})
     assert tfl.parse_statuses(data, LINES[STOPS["T"]]) == valid
+
+
+@pytest.mark.parametrize("anonymous_first", [False, True])
+def test_an_anonymous_duplicate_cannot_hide_or_reassign_known_vehicles(anonymous_first):
+    known = good(vehicleId="003") + good(vehicleId="004", platformName="Eastbound - Platform 7")
+    anonymous = good(vehicleId=None, platformName="Eastbound - Platform 8")
+    rows = anonymous + known if anonymous_first else known + anonymous
+    arrivals = tfl.parse_arrivals(rows, "T", STOPS["T"], NOW)
+    assert [(a.vehicle, a.platform) for a in arrivals] == [("003", "6"), ("004", "7")]

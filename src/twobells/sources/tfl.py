@@ -189,15 +189,17 @@ def parse_arrivals(data, label: str, code: str, now: datetime) -> list[Arrival]:
     if not isinstance(data, list):
         raise ValueError("TfL's arrivals aren't a list")
     found: list[Arrival] = []
-    for item in data[:MAX_PREDICTIONS]:
-        arrival = _arrival(item, label, code, now)
-        if arrival is None:
-            continue
-        twin = next((i for i, a in enumerate(found) if _same_train(a, arrival)), None)
-        if twin is None:
+    # Establish distinct known vehicles first. An anonymous row between
+    # two of them cannot tell us which one's platform to change.
+    arrivals = [a for item in data[:MAX_PREDICTIONS] if (a := _arrival(item, label, code, now)) is not None]
+    for arrival in sorted(arrivals, key=lambda a: a.vehicle is None):
+        matches = [i for i, a in enumerate(found) if _same_train(a, arrival)]
+        if not matches:
             found.append(arrival)
-        elif found[twin].platform != arrival.platform:
-            found[twin] = replace(found[twin], platform=None)  # on either side: no one platform to say
+        elif len(matches) == 1:
+            twin = matches[0]
+            if found[twin].platform != arrival.platform:
+                found[twin] = replace(found[twin], platform=None)  # on either side: no one platform to say
     return sorted(found, key=lambda a: (a.expected, a.line_id, a.destination))
 
 

@@ -345,3 +345,21 @@ def test_a_slow_report_does_not_replace_a_new_observation(history):
     watch.follow(at("22:50"))
     first = next(t for t in history.following(at("23:15")) if t.identity == FIRST)
     assert first.expected == at("23:09")
+
+
+def test_a_train_returning_then_leaving_again_invalidates_an_older_request(history):
+    details = Details()
+    watch = _watch(history, details)
+    watch.observe(glossop(), at("22:20"))
+    watch.observe(glossop(without=[FIRST]), at("22:50"))
+    answer = details.details
+
+    def slow(identity):
+        watch.observe(glossop(et="23:09"), at("22:51"))
+        watch.observe(glossop(without=[FIRST]), at("22:52"))
+        return answer(identity)
+
+    details.details = slow
+    watch.follow(at("22:50"))
+    first = next(t for t in history.following(at("23:15")) if t.identity == FIRST)
+    assert first.expected == at("23:09")

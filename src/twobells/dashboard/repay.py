@@ -127,10 +127,13 @@ class ArrivalWatch:
         self._details = details
         self._monotonic = monotonic
         self._off_until: float | None = None
-        # Only the current board is shared with the train poller. The worker
+        # The current board and pending batch are shared. The worker
         # owns the rate limits below. No network calls under this lock.
         self._lock = threading.Lock()
         self._here: set[tuple[str, datetime]] | None = None
+        # A train seen again during this batch invalidates the lookup, even
+        # if it leaves the board again before Darwin answers.
+        self._pending: set[tuple[str, datetime]] = set()
         # By Darwin service ID, of the trains being followed: when each was
         # last asked about (UTC), and those Darwin no longer knows.
         self._asked: dict[str, datetime] = {}
@@ -152,6 +155,7 @@ class ArrivalWatch:
             rows = watched(board, now, self._prefix, self._station)
             self._history.watch(rows, now)
             self._here = {(row.route, row.leaves.astimezone(UTC)) for row in rows}
+            self._pending.difference_update(self._here)
 
     def follow(self, now: datetime, allowed: Callable[[], bool] = lambda: True,
                clock: Callable[[], datetime] | None = None) -> list[Exception]:
@@ -160,6 +164,7 @@ class ArrivalWatch:
             if self._here is None:
                 return []
             due = [t for t in self._history.following(now) if (t.route, t.leaves) not in self._here]
+            self._pending = {(t.route, t.leaves) for t in due}
         errors = self._follow(due, clock or (lambda: now), allowed) if due else []
         self._history.settle(now)  # after asking: Darwin's time, not the estimate, where it has one
         return errors
@@ -184,7 +189,7 @@ class ArrivalWatch:
             if not allowed():
                 break
             with self._lock:
-                if self._here is None or (train.route, train.leaves) in self._here:
+                if self._here is None or (train.route, train.leaves) not in self._pending:
                     continue
             # Earlier requests may have taken a minute. Count from this
             # request, otherwise a waiting board can ask again immediately.
@@ -195,28 +200,34 @@ class ArrivalWatch:
             except DetailsUnavailable as error:
                 self._off_until = self._monotonic() + OFF_FOR
                 errors.append(error)
-                self._history.let_go(train)
+                self._let_go(train)
                 break
             except ServiceGone:
-                self._gone.add(identity)
-                self._history.let_go(train)
+                self._let_go(train, gone=identity)
                 continue
             except Exception as error:  # noqa: BLE001 - this train is tried again in a minute
                 errors.append(error)
-                self._history.let_go(train)
+                self._let_go(train)
                 continue
             point = _point_there(found.subsequent, self._station)
             if point is None:  # no longer calls there, as far as Darwin says
-                self._history.let_go(train)
+                self._let_go(train)
                 continue
             booked = train.booked.astimezone(now.tzinfo)  # its HH:MM are the board's
             report = _report(booked, now, point.expected, point.actual, point.cancelled)
             with self._lock:
                 # A later board may have shown this train again while Darwin
                 # was answering. Keep the newer observation in that case.
-                if self._here is not None and (train.route, train.leaves) not in self._here:
+                if self._here is not None and (train.route, train.leaves) in self._pending:
                     self._history.report(train, report, now)
         return self._news(errors)
+
+    def _let_go(self, train: Following, gone: str | None = None) -> None:
+        with self._lock:
+            if self._here is not None and (train.route, train.leaves) in self._pending:
+                if gone:
+                    self._gone.add(gone)
+                self._history.let_go(train)
 
     def _may_ask(self, identity: str, now: datetime) -> bool:
         """Whether ASK_EVERY has passed since the train was last asked about,

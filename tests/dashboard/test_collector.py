@@ -1267,16 +1267,17 @@ def test_upkeep_builds_the_tram_timetable_and_only_with_build_timetable(tmp_path
 # London's metro, live from TfL (sources/tfl.py).
 
 
-def _london_collector(tmp_path, http=None):
+def _london_collector(tmp_path, http=None, rows=10):
     from dataclasses import replace
 
     from tests.sources.test_tfl import LINES, NOW, STOPS, Http
     from twobells.sources.tfl import TflSource
 
     clock = Clock(NOW.astimezone(LONDON))
-    source = TflSource(STOPS, LONDON, rows=10, lines=LINES, http_get=http or Http(), clock=clock)
+    source = TflSource(STOPS, LONDON, rows=rows, lines=LINES, http_get=http or Http(), clock=clock)
     setup = Setup(tmp_path, train=False, buses=False, weather=False)
-    settings = replace(setup.settings, metro_live=source, metro_stops=STOPS, walk=WalkTimes(metro={"T": 4}))
+    settings = replace(setup.settings, metro_live=source, metro_stops=STOPS, walk=WalkTimes(metro={"T": 4}),
+                       options=DashboardOptions(metro_rows=rows))
     hub = Hub("Bank", settings.walk, clock=clock, monotonic=setup.monotonic)
     collector = Collector(settings, hub, None, clock=clock, fetch_holidays=setup._holidays, random=lambda: 0.5,
                           monotonic=setup.monotonic)
@@ -1455,3 +1456,24 @@ def test_anonymous_london_predictions_only_follow_a_unique_match(tmp_path):
     assert single["id"] not in {r["id"] for r in nearby}
     [distant] = poll(19)
     assert distant["id"] != single["id"]
+
+
+@pytest.mark.parametrize("before,after", [([9], [8, 10]), ([8, 10], [9]), ([8], [9, 12])])
+def test_london_prediction_checks_both_sides_of_the_row_limit(tmp_path, before, after):
+    from tests.sources.test_tfl import good
+
+    times = before
+
+    def predictions(url, headers):
+        if "LUBNK" not in url:
+            return []
+        return [good(vehicleId=None, expectedArrival=f"2026-10-19T07:{minute:02}:00Z")[0] for minute in times]
+
+    collector, hub, clock = _london_collector(tmp_path, predictions, rows=1)
+    collector.poll_live_trams()
+    [old] = json.loads(hub.current()[1])["metro"]["rows"]
+    times = after
+    clock.now += timedelta(seconds=30)
+    collector.poll_live_trams()
+    [new] = json.loads(hub.current()[1])["metro"]["rows"]
+    assert (old["id"] == new["id"]) == (after == [9, 12])
