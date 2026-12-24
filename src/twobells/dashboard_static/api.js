@@ -56,7 +56,7 @@ export function connect({ onSnapshot, onState }) {
     if (!looksLikeSnapshot(data)) return;
     observeSnapshot(data.generated_at);
     lastOk = Date.now();
-    if (data.version !== version) {
+    if (fromEvent || data.version !== version) {
       version = data.version;
       etag = `"v${version}"`;
       onSnapshot(data, fromEvent);
@@ -71,8 +71,9 @@ export function connect({ onSnapshot, onState }) {
       const headers = etag ? { "If-None-Match": etag } : {};
       const data = await getJSON("/api/snapshot", { headers });
       if (request !== revision) return;
-      if (data && data.notModified) lastOk = Date.now();
-      else if (data) accept(data, false);
+      if (etag && data?.notModified) lastOk = Date.now();
+      else if (looksLikeSnapshot(data)) accept(data, false);
+      else throw new Error("No current snapshot");
       setState(STATE.polling);
     } catch {
       if (request !== revision) return;
@@ -84,7 +85,7 @@ export function connect({ onSnapshot, onState }) {
   function startPolling() {
     if (source) { source.close(); source = null; }
     clearTimeout(checkTimer);
-    setState(lastOk ? STATE.polling : STATE.connecting);
+    setState(lastOk ? STATE.reconnecting : STATE.connecting);
     poll();
     clearTimeout(sseRetryTimer);
     sseRetryTimer = setTimeout(openStream, SSE_RETRY_MS);

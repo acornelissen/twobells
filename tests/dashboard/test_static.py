@@ -6211,3 +6211,177 @@ def test_cancelled_call_at_the_filter_station_is_not_presented_as_a_journey():
         console.log(JSON.stringify([result.ranked, result.issues.map(r => r.warning)]));
     """)
     assert found == [[], ["Cancelled"]]
+
+
+@needs_node
+def test_restarting_the_stream_with_the_same_version_updates_the_board():
+    assert run_js("""
+        import { connect } from "./api.js";
+        const events = {}, seen = [];
+        globalThis.window = globalThis;
+        globalThis.EventSource = class { addEventListener(name, fn) { events[name] = fn; } };
+        document.addEventListener = () => {};
+        globalThis.setTimeout = () => {};
+        connect({ onSnapshot: (data) => seen.push(data.title), onState() {} });
+        for (const title of ["Before", "After"]) {
+          events.open();
+          events.snapshot({ data: JSON.stringify({ title, version: 1, generated_at: new Date().toISOString() }) });
+        }
+        console.log(JSON.stringify(seen));
+    """) == ["Before", "After"]
+
+
+@needs_node
+def test_failed_poll_does_not_advertise_stale_data_as_updating():
+    assert run_js("""
+        import { connect } from "./api.js";
+        globalThis.window = {};
+        document.addEventListener = () => {};
+        let poll;
+        const states = [];
+        globalThis.setTimeout = (fn, ms) => { if (ms === 30000) poll = fn; };
+        const replies = [Response.json({ version: 1, generated_at: new Date().toISOString() }),
+          new Response("", {status: 404}), Response.json({})];
+        globalThis.fetch = async () => replies.shift();
+        connect({ onSnapshot() {}, onState: state => states.push(state) });
+        await new Promise(setImmediate);
+        await poll();
+        await poll();
+        console.log(JSON.stringify(states));
+    """) == ["connecting", "polling", "offline"]
+
+
+@needs_node
+def test_disconnected_journeys_use_only_the_saved_timetable():
+    found = run_js(PLANNER + """
+        const saved = bus(1, "08:00", 10);
+        const snapshot = {trains:{rows:[train(2,"08:30","08:50")]}, buses:{rows:[
+          {...saved, live:true, expected_at:at("08:06")}, bus(3, "08:15", 5)]}};
+        const schedules = [{ buses: {rows:[saved]} }];
+        const offline = options(snapshot, schedules, false);
+        console.log(JSON.stringify(offline.map(r => [r.mode, r.live, r.row.expected_at, r.arrival])));
+    """)
+    assert found == [["bus", False, None, "2026-10-09T09:00:00+01:00"]]
+
+
+@needs_node
+def test_the_latest_live_arrival_applies_to_every_stop_even_if_another_call_is_timetable_only():
+    found = run_js(PLANNER + """
+        const a = bus(1,"08:20",10), b = bus(1,"08:25",3,"B"), c = bus(1,"08:27",2,"C");
+        const calls = [a,b,c];
+        const data = {buses:{rows:[
+          {...a,live:true,arrives:{at_iso:at("09:15")}}, {...b,live:true,arrives:{at_iso:at("08:58")}}
+        ]}};
+        const rows = options(data, [{buses:{rows:calls}}]);
+        const result = usual(rows, plan, day, ms("08:00"));
+        console.log(JSON.stringify([result.ranked.length,result.later.length,
+          rows.map(r => [r.arrival, r.conflict]),result.later[0]?.row.stop]));
+    """)
+    assert found == [0, 1, [["2026-10-09T09:15:00+01:00", True]] * 3, "C"]
+
+
+@needs_node
+def test_a_ghost_cannot_be_recommended_at_another_boarding_stop():
+    result = run_js(PLANNER + """
+        const a = bus(1,"08:20",10), b = bus(1,"08:25",3,"B");
+        const rows = options({buses:{rows:[{...a,ghost:true}]}}, [{buses:{rows:[a,b]}}]);
+        const [group] = lastBuses(rows, day, tomorrow, ms("07:56"));
+        console.log(JSON.stringify([group.trips.length, [...group.warnings]]));
+    """)
+    assert result == [0, ["May not be running"]]
+
+
+JOURNEYS_PAGE = PLANNER + """
+        import { $, h } from "./dom.js";
+        document.documentElement = h("html", {});
+        document.addEventListener = () => {};
+        globalThis.window = {};
+        for (const id of ["journey-editor","travel-day","last-buffer","last-results","last-coverage",
+          "day-status","day-results","timetable-form","journey-results","journey-status"]) {
+          document.body.append(h("div", {id}));
+        }
+        document.body.append(h("select", {id:"look"}));
+        Object.defineProperty($("last-buffer"),"validity",{value:{valid:true}});
+        $("last-buffer").valueAsNumber = 0;
+        globalThis.localStorage = {getItem: () => JSON.stringify([{...plan,name:"Work"}])};
+        Date.now = () => ms("07:00");
+        let poll, online = true;
+        globalThis.setTimeout = (fn, ms) => { if (ms === 30000) poll = fn; };
+        globalThis.setInterval = () => {};
+        const saved = bus(1,"08:00",5);
+        globalThis.fetch = async path => {
+          if (!online) throw Error("offline");
+          if (path === "/api/snapshot") return Response.json({version:1, generated_at:at("07:00"),
+            trains:{rows:[train(2,"08:35","08:55")]},buses:{rows:[{...saved,live:true}]}});
+          const date = path.split("/").at(-1);
+          return Response.json({date,zone:"Europe/London",buses:{state:"ready",rows:date===day?[saved]:[]}});
+        };
+"""
+
+
+@needs_node
+def test_journeys_retries_an_interrupted_timetable_read_on_reconnection():
+    found = run_js(JOURNEYS_PAGE + """
+        const fetch = globalThis.fetch;
+        let release;
+        globalThis.fetch = path => path.includes("/timetable/") ?
+          new Promise(resolve => { release = resolve; }) : fetch(path);
+        await import("./journeys.js");
+        await new Promise(setImmediate);
+        online = false;
+        await poll();
+        release(new Response("", {status:503}));
+        await new Promise(setImmediate);
+        online = true;
+        globalThis.fetch = fetch;
+        await poll();
+        await new Promise(setImmediate);
+        console.log(JSON.stringify(spoken($("day-results"))));
+    """)
+    assert "Hyde" in found
+
+
+@needs_node
+def test_open_journeys_page_drops_live_choices_on_disconnect_and_restores_after_a_poll():
+    found = run_js(JOURNEYS_PAGE + """
+        await import("./journeys.js");
+        await new Promise(setImmediate);
+        const read = () => [spoken($("journey-results")), spoken($("journey-status"))];
+        const first = read();
+        online = false;
+        await poll();
+        const offline = read();
+        online = true;
+        await poll();
+        console.log(JSON.stringify([first,offline,read()]));
+    """)
+    first, offline, recovered = found
+    assert "08:35 train" in first[0] and "08:35 train" in recovered[0]
+    assert "Live board" not in offline[0] and "train" not in offline[0]
+    assert "Timetable only" in offline[0] and "unavailable" in offline[1]
+
+
+@needs_node
+def test_a_long_delay_keeps_the_reminder_available_without_resurrecting_a_removed_one():
+    found = run_js("""
+        let t = Date.now();
+        Date.now = () => t;
+        const saved = new Map();
+        globalThis.localStorage = {getItem:k => saved.get(k) ?? null, setItem:(k,v)=>saved.set(k,v),
+          removeItem:k=>saved.delete(k), get length(){return saved.size;},key:i=>[...saved.keys()][i]};
+        const alerts = await import("./alerts.js");
+        const id = "0123456789abcdef";
+        const row = {id, leave_at:new Date(t + 600000).toISOString()};
+        alerts.toggle(id,row,()=>{});
+        const rows = new Map([[id,{row,mode:"train"}]]);
+        row.leave_at = new Date(t + 7200000).toISOString();
+        alerts.tickAlerts(rows);
+        t += 5400000;
+        const other = await import("./alerts.js?reload");
+        const kept = other.isOn(id);
+        other.removeReminder(id);
+        row.leave_at = new Date(t + 10800000).toISOString();
+        alerts.tickAlerts(rows);
+        console.log(JSON.stringify([kept, saved.size]));
+    """)
+    assert found == [True, 0]

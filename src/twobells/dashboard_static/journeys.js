@@ -12,7 +12,7 @@ import { setUpJourneys } from "./savedjourneys.js";
 import { dayView, stopName } from "./timetable.js";
 
 let snapshot, today, tomorrow, schedules = [], plans = [], rows = [], names = {};
-let connected = false, loaded = 0, request = 0;
+let connected = false, loaded = 0, request = 0, refreshId = 0;
 const dayInput = $("travel-day");
 const buffer = $("last-buffer");
 const plus = (day, n) => new Date(Date.parse(day + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
@@ -32,7 +32,9 @@ function departure(item, label) {
   return h("div", { class: "journey-choice" },
     h("div", {}, h("strong", {}, label, when), h("div", {}, `${booked}${after} ${service} to ${str(row.destination)}${where}`,
       estimate, reaches)),
-    h("span", { class: "journey-source" }, live ? "Live board" : "Timetable only"));
+    h("span", { class: "journey-source" }, live ? "Live board" :
+      item.liveArrival ? "Booked departure · Live arrival" : "Timetable only"),
+    item.conflict && h("p", { class: "coverage" }, "Live arrival estimates disagree. Using the latest."));
 }
 
 let formatter;
@@ -60,13 +62,15 @@ function suggestions(plan, time) {
 function draw() {
   if (!snapshot) return;
   const time = now();
-  const stale = !connected || snapshot.buses?.status?.stale || snapshot.trains?.status?.stale;
-  setText($("journey-status"), stale ? "Some updates are unavailable. Check times before travelling." :
+  const busStale = !connected || snapshot.buses?.status?.stale || snapshot.buses?.status?.error;
+  const stale = busStale || snapshot.trains?.status?.stale || snapshot.trains?.status?.error;
+  setText($("journey-status"), !connected ? "Live updates unavailable. Only saved timetable times can be shown." :
+    stale ? "Some updates are unavailable. Check times before travelling." :
     `Today, ${dayText(today)} · Times at your board`);
   patch($("journey-results"), plans.map(plan => suggestions(plan, time)));
   const complete = schedules.length === 2 && schedules.every(d => d?.buses?.state === "ready");
   const notes = new Set(schedules.map(d => str(d?.buses?.note)).filter(Boolean));
-  setText($("last-coverage"), complete && !stale ? "" :
+  setText($("last-coverage"), complete && !busStale ? "" :
     ["Limited coverage. Later buses may be missing.", ...notes].join(" "));
   if (!buffer.validity.valid) {
     patch($("last-results"), "Enter a whole number of extra minutes from 0 to 60.");
@@ -76,13 +80,13 @@ function draw() {
   patch($("last-results"), groups.length ? groups.map(({ destination, trips, warnings }) =>
     h("div", { class: "journey-entry" }, h("h3", {}, destination),
       trips.length ? trips.map((r, i) => departure(r, i ? "Earlier option · " :
-        complete && !stale ? "Last · " : "Latest shown · ")) : "No confirmed leave time left.",
+        complete && !busStale ? "Last · " : "Latest shown · ")) : "No confirmed leave time left.",
       [...warnings].map(text => h("p", { class: "coverage" }, text)))) : "No buses to show.");
 }
 
 function update() {
   names = stopNames(snapshot.buses?.stops);
-  rows = options(snapshot, schedules);
+  rows = options(snapshot, schedules, connected);
   destinations([...new Set(rows.map(r => r.destination))].sort());
   draw();
 }
@@ -109,22 +113,29 @@ async function refresh() {
   dayInput.disabled = false;
   if (changed) {
     dayInput.value = today;
-    schedules = [];
+    schedules = schedules.filter(d => d?.date === day);
+    rows = options(snapshot, schedules, connected);
     ++request;
     fill($("day-results"));
     setText($("day-status"), "Reading timetable…");
   }
+  if (!connected) {
+    if (changed) setText($("day-status"), "Waiting for a connection to read the timetable.");
+    loaded = 0;
+    return;
+  }
+  const attempt = ++refreshId;
   const token = request;
   const first = await read(day);
-  if (today !== day) return;
+  if (attempt !== refreshId) return;
   const second = first?.buses?.state === "off" ? null : await read(tomorrow);
-  if (today !== day) return;
+  if (attempt !== refreshId) return;
   schedules = [first, second];
   try {
     formatter = first?.zone && new Intl.DateTimeFormat("en-GB", { timeZone: first.zone, hour: "2-digit", minute: "2-digit" });
   } catch { formatter = null; }
   update();
-  if (changed && token === request) showDay(day);
+  if (token === request && dayInput.value === day && (changed || !$("day-results").firstChild)) showDay(day);
 }
 
 setUpLook();
@@ -139,8 +150,18 @@ connect({
   onSnapshot(data) { snapshot = data; refresh(); update(); },
   onState(state) {
     connected = state === STATE.live || state === STATE.polling;
-    if (!snapshot && state === STATE.offline) setText($("journey-status"), "Waiting for the dashboard to reconnect.");
-    draw();
+    if (!snapshot) {
+      if (state === STATE.offline) setText($("journey-status"), "Waiting for the dashboard to reconnect.");
+      return;
+    }
+    if (connected) refresh();
+    else {
+      // An interrupted request must neither replace the saved days nor
+      // postpone the next attempt for five minutes after reconnecting.
+      ++refreshId;
+      loaded = 0;
+    }
+    update();
   },
 });
 setInterval(() => { if (snapshot) { refresh(); draw(); } }, 15000);

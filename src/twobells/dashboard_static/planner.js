@@ -17,10 +17,13 @@ export function preference(value) {
   return { destination, by: value.by, buffer: value.buffer, days };
 }
 
-export function options(snapshot, schedules) {
+export function options(snapshot, schedules, connected = true) {
   const result = [];
   const calls = new Map();
   const cancelled = new Set();
+  const missing = new Set();
+  const estimates = new Map();
+  const current = connected && !snapshot?.buses?.status?.stale && !snapshot?.buses?.status?.error;
   for (const data of schedules) {
     for (const row of list(data?.buses?.rows)) {
       if (validId(row?.trip)) calls.set(key(row), row);
@@ -29,7 +32,15 @@ export function options(snapshot, schedules) {
   for (const row of list(snapshot?.buses?.rows)) {
     if (!validId(row?.trip)) continue;
     if (row.status === "cancelled") cancelled.add(row.trip);
-    if (!snapshot.buses.status?.stale) calls.set(key(row), row);
+    if (row.ghost) missing.add(row.trip);
+    if (!current) continue;
+    calls.set(key(row), row);
+    const time = parseAt(row.arrives?.at_iso);
+    if (!row.live || time === null) continue;
+    const previous = estimates.get(row.trip);
+    const conflict = !!previous && (previous.conflict || previous.time !== time);
+    const latest = previous && previous.time > time ? previous : { time, arrival: row.arrives.at_iso };
+    estimates.set(row.trip, { ...latest, conflict });
   }
   function add(mode, row, destination, arrival, skipped = false) {
     const booked = parseAt(row.scheduled_at);
@@ -39,13 +50,16 @@ export function options(snapshot, schedules) {
     const walk = num(row.walk_min);
     const leave = walk === null || walk < 0 ? null : departure - walk * MINUTE;
     const stopped = skipped || row.status === "cancelled" || cancelled.has(row.trip);
-    const warning = stopped ? "Cancelled" : row.ghost ? "May not be running" :
-      mode === "train" && snapshot.trains.status?.stale ? "Train data out of date" :
+    const warning = stopped ? "Cancelled" : missing.has(row.trip) ? "May not be running" :
+      mode === "train" && (snapshot.trains.status?.stale || snapshot.trains.status?.error) ? "Train data out of date" :
       leave === null ? "No walk time" : "";
-    result.push({ mode, row, destination, arrival, leave, warning, departure,
+    const estimate = estimates.get(row.trip);
+    result.push({ mode, row, destination, arrival: estimate?.arrival || arrival, leave, warning, departure,
+      conflict: !!estimate?.conflict, liveArrival: !!estimate,
       trip: mode === "bus" ? row.trip : row.id, live: mode === "train" || row.live === true });
   }
   for (const row of calls.values()) add("bus", row, row.destination, row.arrives?.at_iso || row.arrives_at);
+  if (!connected) return result;
   for (const row of list(snapshot?.trains?.rows)) {
     if (!validId(row?.id)) continue;
     const points = list(row.calling_points);

@@ -136,3 +136,29 @@ def test_storage_failures_leave_the_editor_usable_and_warn_the_reader(fault):
     """)
     assert result[:2] == [[], "Work"]
     assert "reload" in result[2]
+
+
+@needs_node
+@pytest.mark.parametrize("operation", ["save", "delete"])
+def test_other_tabs_changes_are_not_overwritten_and_a_draft_survives(operation):
+    result = run_js(EDITOR + f'const operation = "{operation}";' + """
+        start();
+        enter("First");
+        submit();
+        if (operation === "save") {
+          click("Edit");
+          set("name", "My draft");
+        } else click("Delete");
+        const other = JSON.parse(saved);
+        other[0].name = "Updated elsewhere";
+        saved = JSON.stringify(other);
+        if (operation === "save") submit();
+        else click("Delete journey");
+        const after = [JSON.parse(saved)[0].name, find("#journey-name")?.value,
+          find('[role="status"]').textContent];
+        click("Reload journeys");
+        console.log(JSON.stringify([...after, events.at(-1)[0].name, find("strong").textContent]));
+    """)
+    assert result[:2] == ["Updated elsewhere", "My draft" if operation == "save" else None]
+    assert "another tab" in result[2]
+    assert result[3:] == ["Updated elsewhere", "Updated elsewhere"]

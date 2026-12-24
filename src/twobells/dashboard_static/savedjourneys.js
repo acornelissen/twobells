@@ -39,30 +39,58 @@ export function setUpJourneys(onChange) {
   fill(root, content, suggestions, warning);
   let plans = [];
   let readable = true;
-  try {
-    const raw = localStorage.getItem(KEY);
-    const saved = raw === null ? [] : raw.length <= 65536 && JSON.parse(raw);
-    plans = list(saved).slice(0, MAX_PLANS).map(checked).filter(Boolean);
-    if (!Array.isArray(saved) || plans.length !== saved.length) {
-      fill(warning, "Some saved journeys could not be read.");
+  let baseline;
+  function load() {
+    try {
+      baseline = localStorage.getItem(KEY);
+      const saved = baseline === null ? [] : baseline.length <= 65536 && JSON.parse(baseline);
+      if (!Array.isArray(saved)) throw new Error("Invalid journeys");
+      plans = saved.slice(0, MAX_PLANS).map(checked).filter(Boolean);
+      fill(warning, plans.length === saved.length ? "" : "Some saved journeys could not be read.");
+      return true;
+    } catch {
+      fill(warning, "Saved journeys are unavailable. Changes will last only until you reload this page.");
+      return false;
     }
-  } catch {
-    readable = false;
-    fill(warning, "Saved journeys are unavailable. Changes will last only until you reload this page.");
+  }
+
+  function reload() {
+    if (!load()) return;
+    render(0);
+    onChange(plans);
   }
 
   function save(next, focus) {
-    plans = next;
-    if (readable) {
-      try {
-        localStorage.setItem(KEY, JSON.stringify(plans));
-        fill(warning);
-      } catch {
-        fill(warning, "This browser could not save your changes. They will be lost when you reload.");
+    const commit = () => {
+      if (readable) {
+        try {
+          // Storage events can be waiting behind this click. Check the list
+          // itself before using an index from an older copy.
+          if (localStorage.getItem(KEY) !== baseline) {
+            fill(warning, "Journeys changed in another tab. Reloading will discard any unsaved edits. ",
+              button("Reload journeys", reload));
+            return;
+          }
+          const updated = JSON.stringify(next);
+          localStorage.setItem(KEY, updated);
+          baseline = updated;
+          fill(warning);
+        } catch {
+          fill(warning, "This browser could not save your changes. They will be lost when you reload.");
+        }
       }
-    }
-    render(focus);
-    onChange(plans);
+      plans = next;
+      render(focus);
+      onChange(plans);
+    };
+    // Web Locks also cover simultaneous saves on secure origins.
+    const locks = globalThis.navigator?.locks;
+    if (readable && locks) {
+      const original = plans;
+      locks.request(KEY, () => { if (plans === original) commit(); }).catch(() => {
+        fill(warning, "Could not save journeys. Try again.");
+      });
+    } else commit();
   }
 
   function render(focus) {
@@ -130,6 +158,7 @@ export function setUpJourneys(onChange) {
     name.focus();
   }
 
+  readable = load();
   render();
   onChange(plans);
   return destinations => {

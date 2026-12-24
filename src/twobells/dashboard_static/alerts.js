@@ -159,16 +159,22 @@ function fire(id, title, body) {
   }
 }
 
+// Re-read before changing a saved reminder. Another tab may already have
+// removed it, or marked it as fired, even before its storage event arrives.
+function current(id) {
+  if (isOn(id) && !localOnly.has(id)) {
+    try { restore(id, JSON.parse(localStorage.getItem(PREFIX + id))); } catch { /* storage unavailable */ }
+  }
+  return alerts[id];
+}
+
 // Another tab may have fired or cleared this reminder before its storage
 // event reached us. Check and record the decision under one lock where
 // possible. On plain HTTP the same check is best effort.
 function fireOnce(id, flag, title, body) {
   const claim = () => {
-    if (!isOn(id)) return;
-    if (!localOnly.has(id)) {
-      try { restore(id, JSON.parse(localStorage.getItem(PREFIX + id))); } catch { /* storage unavailable */ }
-    }
-    if (!isOn(id) || alerts[id][flag]) return;
+    const alert = current(id);
+    if (!alert || alert[flag]) return;
     alerts[id][flag] = true;
     save(id);
     fire(id, title, body);
@@ -210,6 +216,17 @@ export function tickAlerts(rowsById, metro) {
     }
     const leave = parseAt(row.leave_at);
     if (leave === null || a.fired) continue;
+    // A long delay can move the leave time past the original expiry.
+    // Extend once per revised minute, never once per clock tick.
+    const expires = Date.now() + leave - t + 60 * 60_000;
+    if (expires >= a.expires + 60_000) {
+      const alert = current(id);
+      if (!alert || alert.lost || alert.fired) continue;
+      if (expires > alert.expires) {
+        alert.expires = expires;
+        save(id);
+      }
+    }
     if (t >= leave - LEAD_MS && t <= leave + LATE_MS) {
       fireOnce(id, "fired", "Time to leave", `Leave now for ${describe(row, mode)}.`);
     }
