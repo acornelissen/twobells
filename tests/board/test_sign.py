@@ -153,16 +153,35 @@ def test_mixed_board_centres_the_empty_line_and_keeps_live_rows(panel):
     assert "No upcoming buses" in texts(sign_layout(board(TRAINS), width, height).items)
 
 
-def test_quiet_board_never_hides_a_feed_problem_or_setup_message():
+@pytest.mark.parametrize("panel", PANELS.values(), ids=lambda p: p.name)
+@pytest.mark.parametrize("choice", ["platform", "clock"])
+@pytest.mark.parametrize("rain", [None, "Rain from 20:52 (50%)"])
+def test_outage_keeps_the_selected_scene_and_warning(panel, choice, rain):
+    view = dataclasses.replace(board(stale_trains=True), clock=None if panel.epaper else CLOCK,
+                               empty_state=choice, rain=rain)
+    layout = sign_layout(view, *dots(panel))
+    caption = find(layout.items, "Train times unavailable")
+    badge = find(layout.items, "Not updating: trains")
+    assert caption.y < layout.rules[-1] < badge.y
+    assert "No upcoming departures" not in texts(layout.items)
+    if choice == "clock" and not panel.epaper:
+        assert find(layout.items, CLOCK).scale > 1
+    else:
+        assert layout.platform_top is not None
+    if rain:
+        note = next(i for i in layout.items if i.text.startswith("Rain"))
+        assert note.x + item_size(note)[0] < badge.x
+
+
+def test_quiet_board_never_hides_setup_or_live_rows():
     view = dataclasses.replace(board(stale_trains=True), clock=CLOCK, empty_state="clock")
-    layout = sign_layout(view)
-    assert {"Trains: times unavailable", "Not updating: trains", "No upcoming buses"} <= set(texts(layout.items))
-    assert find(layout.items, CLOCK).scale == 1
+    assert "Departure times unavailable" in texts(sign_layout(board(stale_trains=True, stale_buses=True)).items)
+    assert "Bus times unavailable" in texts(sign_layout(board(stale_buses=True)).items)
     instruction = "Add the rail key in Settings > Keys"
     setup = with_section(view, Section("Trains", (), instruction))
     assert instruction in texts(sign_layout(setup).items)
     dlr = Section("DLR", (), "No trains", mode="metro")
-    mixed = dataclasses.replace(view, sections=(dlr, view.section("train")))
+    mixed = dataclasses.replace(view, sections=(dlr, board(TRAINS).section("train")))
     assert "DLR: no upcoming departures" in texts(sign_layout(mixed).items)
 
 
@@ -1755,3 +1774,96 @@ def test_rows_with_and_without_a_countdown_keep_their_columns_aligned(panel):
     assert not [t for t in texts(line_of(layout.items, "2nd")) if t[:1].isdigit() and ":" in t]
     assert destination_of(layout, first).x == destination_of(layout, second).x
     assert find(layout.items, "Plat 6").x == find(layout.items, "Plat 5").x
+
+
+def test_platform_clock_shows_board_time_and_sky_follows_local_daylight():
+    from PIL import Image, ImageDraw
+
+    from twobells.board.platform_scene import draw_platform
+
+    def scene(time, daylight=None):
+        image = Image.new("1", (250, 52))
+        draw_platform(ImageDraw.Draw(image), 250, 0, 1, time, daylight)
+        return image
+
+    three = scene("15:00:00")
+    assert three.getpixel((125, 14)) and three.getpixel((130, 22))
+    assert not three.getpixel((133, 22))
+    half = scene("03:30")
+    assert half.getpixel((125, 30)) and half.getpixel((130, 23))
+
+    def sky(time, daylight=None):
+        return scene(time, daylight).crop((0, 0, 110, 26)).tobytes()
+
+    night = sky("02:00")
+    assert sky("06:59") == sky("19:00") == night
+    assert sky("07:00") != night
+    assert sky("07:59", (480, 970)) == sky("16:10", (480, 970)) == night
+    assert sky("08:00", (480, 970)) != sky("16:09", (480, 970)) != night
+
+
+@pytest.mark.parametrize("panel", [HDMI_1280X400, HDMI_1920X440])
+def test_animated_weather_keeps_scrolling_boxes_text_and_rules_clear(panel):
+    from twobells.board.render import WEATHER_INK
+    from twobells.board.sign import sign_frame
+
+    view = dataclasses.replace(board(TRAINS, BUSES), clock="07:03:00", notice="Long notice " * 20)
+    plain = sign_frame(view, PALETTE, panel)
+    wet = sign_frame(dataclasses.replace(view, weather_effect="rain"), PALETTE, panel)
+    assert wet.scrolls and wet.animate and not plain.animate
+    assert wet.at(0).tobytes() != wet.at(0.5).tobytes()
+    scale = panel.scale
+    width, height = panel.width // scale, panel.height // scale
+    layout = sign_layout(view, width, height)
+    left, top = (panel.width % scale) // 2, (panel.height % scale) // 2
+    for seconds in (0, 4, 15):
+        expected, image = plain.at(seconds), wet.at(seconds)
+        assert image.histogram()[WEATHER_INK] > 0
+        for item in layout.items:
+            x, y = left + int(item.x) * scale, top + item.y * scale
+            w, h = item_size(item)
+            box = (x - scale, y - scale, x + (w + 1) * scale, y + (h + 1) * scale)
+            assert image.crop(box).tobytes() == expected.crop(box).tobytes()
+        for y in layout.rules:
+            box = (0, top + (y - 1) * scale, panel.width, top + (y + 2) * scale)
+            assert image.crop(box).tobytes() == expected.crop(box).tobytes()
+
+
+@pytest.mark.parametrize("choice", ["clock", "platform"])
+def test_lightning_inverts_the_whole_screen_when_enabled(choice):
+    from twobells.board.render import WEATHER_INK
+    from twobells.board.sign import sign_frame
+
+    view = dataclasses.replace(board(), clock="20:03:00", empty_state=choice, weather_effect="storm")
+    steady = sign_frame(view, PALETTE, HDMI_1920X440)
+    flash = sign_frame(dataclasses.replace(view, lightning_flashes=True), PALETTE, HDMI_1920X440)
+    assert flash.at(1).tobytes() == steady.at(1).tobytes()
+    a, b = steady.at(12).tobytes(), flash.at(12).tobytes()
+    assert b == a.translate(bytes.maketrans(bytes([PALETTE.black, PALETTE.accent]),
+                                           bytes([PALETTE.accent, PALETTE.black])))
+    assert WEATHER_INK in b
+    assert flash.at(12.3).tobytes() == steady.at(12.3).tobytes()
+    assert not sign_frame(view, PALETTE, WAVESHARE_10IN85G).animate
+
+
+def test_a_flash_inverts_scrolling_text_too_and_never_freezes_in_a_still_preview():
+    from twobells.board.scroll import Scroller
+    from twobells.board.sign import sign_frame
+
+    view = dataclasses.replace(board(TRAINS, BUSES), clock="07:03:00", notice="Long notice " * 20,
+                               weather_effect="storm", lightning_flashes=True)
+    panel = HDMI_1280X400
+    steady = dataclasses.replace(view, lightning_flashes=False)
+    assert render_sign(view, PALETTE, panel).tobytes() == render_sign(steady, PALETTE, panel).tobytes()
+    flash = sign_frame(view, PALETTE, panel)
+    plain = sign_frame(steady, PALETTE, panel)
+    assert flash.scrolls
+    screen, reference = Scroller(), Scroller()
+    screen.show(flash, 8)
+    reference.show(plain, 8)
+    during = screen.show(flash, 12)
+    baseline = reference.show(plain, 12)
+    for field in flash.scrolls:
+        original = baseline.crop(field.box).tobytes()
+        assert during.crop(field.box).tobytes() == original.translate(bytes.maketrans(b"\x01\x02", b"\x02\x01"))
+    assert screen.show(flash, 12.5).tobytes() == reference.show(plain, 12.5).tobytes()

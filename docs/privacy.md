@@ -63,7 +63,7 @@ These are asked again and again, as often as the settings say: the board inside 
 | BODS: disruptions | Bus disruptions, on the dashboard | Nothing but `BODS_API_KEY`, in the address. It reads England's whole list every 10 minutes and keeps what touches your stops and lines. |
 | TransportAPI | Bus times, where you have its keys: standing in until the BODS timetable is built, or alone with `source = "transportapi"` | Your stops' codes, one lookup each. `TAPI_APP_ID` and `TAPI_APP_KEY`, in the address. Within its daily budget, 28 of the free plan's 30 lookups unless you change it. |
 | TfL's Unified API | London's Underground, DLR, trams, cable car and river buses | The codes of your London stops and the lines calling there. `TFL_APP_KEY`, in a header, if you have one. |
-| [Open-Meteo](https://open-meteo.com) | The rain warning, and the dashboard's weather | The position in `[weather]` to two decimal places (about 1 km), and your time zone. About every 30 minutes, only while a view shows the weather. |
+| [Open-Meteo](https://open-meteo.com) | The rain warning, platform daylight times, optional weather effects and the dashboard's weather | The position in `[weather]` to two decimal places (about 1 km), and your time zone. About every 30 minutes, only while a view shows the weather. |
 | GOV.UK | Bank holidays | Nothing: it downloads the list, at most once a week. |
 
 The dashboard doesn't ask for what its **What to show** leaves out: the weather, the disruptions, where the trains are and Delay Repay.

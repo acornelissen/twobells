@@ -401,7 +401,7 @@ BOARD_DEFAULTS: dict = {
     "text_size": 11,
     "bank_holidays": True,
     "scrolling": True,
-    "board": {"pause_pages": False, "empty_state": "platform"},
+    "board": {"pause_pages": False, "empty_state": "platform", "weather_effects": False, "lightning_flashes": False},
     "train": {
         "rows": 3,
         "interval_minutes": 2,
@@ -612,8 +612,7 @@ def fields(display: str = "inky", theme: str = "sign", text_size: int | None = N
                    "London; up to 4. Setup finds them, near home or by name.", needs="metro", page="trains_buses",
               heading="Trams", tier="advanced"),
         Field("weather_enabled", "general", "weather", "enabled", "Show the weather", on_off, "radios",
-              hint="A warning when rain is likely before you'd reach your next train or bus, and the "
-                   "dashboard's forecast, from Open-Meteo.",
+              hint="Use Open-Meteo for the board's rain warning and weather effects and the dashboard's forecast.",
               options=_ON_OFF, default=True, needs="weather", page="trains_buses", heading="Weather"),
         Field("weather_threshold_percent", "general", "weather", "threshold_percent",
               "Warn of rain when the chance is at least", number(1, 100), "number",
@@ -631,6 +630,15 @@ def fields(display: str = "inky", theme: str = "sign", text_size: int | None = N
               choice(EMPTY_STATES), "radios", hint="In the station board look, show a quiet platform or a large clock.",
               options=(("platform", "Quiet platform"), ("clock", "Clock")), default=board["board"]["empty_state"],
               page="board", heading="Display"),
+        Field("weather_effects", "board", "board", "weather_effects", "Weather effects", on_off, "radios",
+              hint="Animate the current weather behind departures and on the empty screen in the station board look. "
+                   "Wind tilts the rain. Strong winds add gusts and, outside rain and thunderstorms, tumbling leaves. "
+                   "Set home in setup and turn on Show the weather in Trains and buses. "
+                   "Shares the rain warning's forecast, but works with the warning off too.",
+              options=_ON_OFF, default=board["board"]["weather_effects"], page="board", heading="Display"),
+        Field("lightning_flashes", "board", "board", "lightning_flashes", "Lightning flashes", ticked, "check",
+              hint="During thunderstorms, briefly light the whole screen and turn the text black.",
+              default=board["board"]["lightning_flashes"], page="board", heading="Display"),
         Field("pause_pages", "board", "board", "pause_pages", "Keep departures in view", on_off, "radios",
               hint="Skip the bus and clock pages from 5 minutes before you need to leave until departure, "
                    "and for 2 minutes after a platform change.",

@@ -30,6 +30,7 @@ Start with the settings' [Overview](settings.md#overview): it says what is worki
 
 | What you see | Likely cause | What to do |
 |---|---|---|
+| `Train times unavailable` below the platform or clock | The feed stopped updating and the board has run out of times to show | Check the connection and the affected feed on the [Overview](settings.md#overview). The board recovers automatically. |
 | A quiet platform or a large clock with `No upcoming departures` | The station board has no upcoming departures to show | If you expected a service, check **Missing a departure?** on the [Overview](settings.md#overview). To change the HDMI display, see [Displays](displays.md#choosing-a-display). |
 | A section says `times unavailable` | Its feed has stopped updating and there are no remaining departures to show | Check the `NOT UPDATING` advice for that mode below. |
 | `NOT UPDATING: TRAINS`, or `! NOT UPDATING` by TRAINS | Rail key wrong, or the feed is down | Test the key on the Keys page of the settings; `twobells probe train` (on a Pi, `sudo /opt/twobells/venv/bin/twobells probe train`: see [Checking the keys and codes](pi.md#checking-the-keys-and-codes)) |

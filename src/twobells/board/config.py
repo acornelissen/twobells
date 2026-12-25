@@ -325,9 +325,8 @@ def _coordinate(section: dict, key: str, limit: int) -> float:
     return float(value)
 
 
-def _weather(data: dict, sources: list[SourceConfig], timezone: str) -> Weather | None:
-    """The rain warning, if [weather] gives a position. It is polled every 30
-    minutes, only while a train or bus window is open."""
+def _weather(data: dict, sources: list[SourceConfig], timezone: str, *, effects: bool) -> Weather | None:
+    """One forecast for rain warnings and effects, if [weather] gives a position."""
     section = table(data, "weather", "[weather]")  # absent if switched off; see switched_on
     if section.get("lat", "") == "" and section.get("lon", "") == "":  # "" is a cleared field
         return None
@@ -336,9 +335,11 @@ def _weather(data: dict, sources: list[SourceConfig], timezone: str) -> Weather 
     if isinstance(threshold, bool) or not isinstance(threshold, int) or not 1 <= threshold <= 100:
         raise ConfigError(f"[weather] threshold_percent must be a whole number from 1 to 100, not {threshold!r}")
     windows = tuple(window for config in sources for window in config.policy.windows)
-    identity = hashlib.sha256(json.dumps([lat, lon, timezone]).encode()).hexdigest()
-    return Weather(OpenMeteoSource(lat, lon, timezone), PollPolicy(windows, timedelta(minutes=30)), threshold,
-                   identity=identity)
+    # Request current conditions straight away when enabled, keeping old rain-only caches valid.
+    key = [lat, lon, timezone, "effects"] if effects else [lat, lon, timezone]
+    identity = hashlib.sha256(json.dumps(key).encode()).hexdigest()
+    source = OpenMeteoSource(lat, lon, timezone, effects=effects)
+    return Weather(source, PollPolicy(windows, timedelta(minutes=30)), threshold, identity=identity)
 
 
 def walk_times(data: dict) -> WalkTimes:
@@ -372,7 +373,7 @@ def _rotate(data: dict, epaper: bool) -> int:
 
 # What [board] may hold: what the board shows (settings/show.py) and its
 # modes (settings/modes.py).
-_BOARD_KEYS = {"show", "modes", "leave_modes", "pause_pages", "empty_state"}
+_BOARD_KEYS = {"show", "modes", "leave_modes", "pause_pages", "empty_state", "weather_effects", "lightning_flashes"}
 
 
 def _board_show(data: dict) -> frozenset[str]:
@@ -499,6 +500,9 @@ def settings_from(
     empty_state = text(options, "empty_state", BOARD_DEFAULTS["board"]["empty_state"], "[board] ")
     if empty_state not in EMPTY_STATES:
         raise ConfigError('[board] empty_state must be "platform" or "clock"')
+    effects = flag(options, "weather_effects", BOARD_DEFAULTS["board"]["weather_effects"], "[board] ")
+    effects = effects and theme.name == "sign" and not DISPLAY_PANELS[display].epaper
+    flashes = flag(options, "lightning_flashes", BOARD_DEFAULTS["board"]["lightning_flashes"], "[board] ")
     pause = flag(options, "pause_pages", BOARD_DEFAULTS["board"]["pause_pages"], "[board] ")
     # Only a screen speaks; the quiet hours are read only for its speaker.
     speaks = "announce_speaker" in shown and not DISPLAY_PANELS[display].epaper
@@ -510,7 +514,9 @@ def settings_from(
         theme=theme,
         tracker=tracker,
         # A probe of one source needs no forecast.
-        weather=_weather(data, sources, timezone) if only is None else None,
+        weather=_weather(data, sources, timezone, effects=effects) if only is None else None,
+        weather_effects=effects,
+        lightning_flashes=effects and flashes,
         reset_code=reset_code_page(folder, timezone) if folder and only is None else None,
         positions=positions,
         show=shown,

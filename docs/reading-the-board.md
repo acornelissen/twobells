@@ -31,7 +31,11 @@ This is the usual look: amber dots on black, like a railway station sign.
 
 ![The station board look on the Inky pHAT](images/phat-sign.png)
 
-When all the feeds are up to date and there are no upcoming departures, the board shows a quiet platform. E-paper keeps the last update time.
+When all the feeds are up to date and there are no upcoming departures, the board shows a quiet platform. The station clock shows local time on HDMI and the time of the last redraw on e-paper. The sky changes at local sunrise and sunset when the board has a forecast, or at 07:00 and 19:00 otherwise.
+
+When a feed stops updating and all rows are empty, the platform or clock stays in view. The caption changes to `Train times unavailable` for a train outage, or `Departure times unavailable` for several feeds. The footer names the affected feeds.
+
+On HDMI, tick **Weather effects** on the [Board page](settings.md#board) for moving weather behind the scene and departures. **Lightning flashes** briefly lights the whole screen and turns the lettering black during storms. Both are off by default.
 
 ![A quiet platform above “No upcoming departures” on the HDMI bar screen](images/screen-quiet.png)
 

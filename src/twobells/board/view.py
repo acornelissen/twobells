@@ -131,6 +131,11 @@ class BoardView:
     # scrolling setting); off, it is cut short with "…", as on e-paper.
     scroll: bool = True
     empty_state: str = "platform"
+    weather_effect: str | None = None
+    slant_rain: bool = False
+    strong_wind: bool = False
+    lightning_flashes: bool = False
+    daylight: tuple[int, int] | None = None  # local minutes from midnight
 
     def section(self, mode: str) -> Section:
         """The section of `mode`; KeyError if the board doesn't show it."""
@@ -337,6 +342,11 @@ def build_view(
     labels: Mapping[str, tuple[str, str]] | None = None,
     leave: Collection[str] | None = None,
     empty_state: str = "platform",
+    daylight: tuple[int, int] | None = None,
+    weather_effect: str | None = None,
+    slant_rain: bool = False,
+    strong_wind: bool = False,
+    lightning_flashes: bool = False,
 ) -> BoardView:
     """A section for each mode in `departures`, in its order: its departures
     (settings/modes.py), each drawn as its mode's rows are. `clock`
@@ -384,6 +394,11 @@ def build_view(
         last_bus=last_bus if "last_bus" in shown else None,
         scroll=scroll,
         empty_state=empty_state,
+        daylight=daylight,
+        weather_effect=weather_effect,
+        slant_rain=slant_rain,
+        strong_wind=strong_wind,
+        lightning_flashes=lightning_flashes,
     )
 
 

@@ -1160,3 +1160,35 @@ def test_empty_state_defaults_to_the_platform_and_checks_the_choice(tmp_path):
     for value in ('"sunset"', 'true', '["clock"]'):
         with pytest.raises(ConfigError, match="empty_state must be"):
             load_config(write(tmp_path, config + value), ENV)
+
+
+def test_weather_effects_share_the_forecast_but_do_not_require_the_rain_warning(tmp_path):
+    config = BOARD_BASE + "[weather]\nlat = 53.44\nlon = -1.95\n[board]\nshow = []\n"
+    default = load_config(write(tmp_path, config), ENV).board
+    assert not default.weather_effects and "current=" not in default.weather.source.url()
+    board = load_config(write(tmp_path, config + "weather_effects = true"), ENV).board
+    assert board.weather_effects and "rain" not in board.show
+    assert "current=weather_code" in board.weather.source.url()
+    assert board.weather.identity != default.weather.identity
+    with pytest.raises(ConfigError, match="weather_effects must be true or false"):
+        load_config(write(tmp_path, config + 'weather_effects = "yes"'), ENV)
+
+
+@pytest.mark.parametrize("display, theme", [("inky", "sign"), ("hdmi-1280x400", "plain")])
+def test_weather_effects_only_request_conditions_on_hdmi_station_boards(tmp_path, display, theme):
+    config = f'theme = "{theme}"\n' + BOARD_BASE.replace("hdmi-1280x400", display)
+    config += "[weather]\nlat = 53.44\nlon = -1.95\n[board]\nweather_effects = true"
+    board = load_config(write(tmp_path, config), ENV).board
+    assert not board.weather_effects and "current=" not in board.weather.source.url()
+
+
+def test_lightning_flashes_require_weather_effects_and_their_own_opt_in(tmp_path):
+    config = BOARD_BASE + "[board]\n"
+    assert not load_config(write(tmp_path, config + "weather_effects = true"), ENV).board.lightning_flashes
+    config += "lightning_flashes = true\n"
+    assert not load_config(write(tmp_path, config), ENV).board.lightning_flashes
+    config += "weather_effects = true"
+    assert load_config(write(tmp_path, config), ENV).board.lightning_flashes
+    assert not load_config(write(tmp_path, 'theme = "plain"\n' + config), ENV).board.lightning_flashes
+    with pytest.raises(ConfigError, match="lightning_flashes must be true or false"):
+        load_config(write(tmp_path, BOARD_BASE + '[board]\nlightning_flashes = "on"'), ENV)

@@ -1084,3 +1084,29 @@ def test_a_screen_can_show_a_clock_instead_of_the_quiet_platform(tmp_path):
     assert fields_of(form)["empty_state"] == "clock"
     assert "empty_state" in form.save(fields_of(form) | {"empty_state": "anything"})
     assert "empty_state" not in fields_of(_form_for(tmp_path, 'theme = "sign"'))
+
+
+def test_weather_effects_are_opt_in_on_a_screen(tmp_path):
+    form = _form_for(tmp_path, 'theme = "sign"\ndisplay = "hdmi-1280x400"')
+    assert fields_of(form)["weather_effects"] == "false"
+    assert form.save(fields_of(form) | {"weather_effects": "true"}) == {}
+    assert fields_of(form)["weather_effects"] == "true"
+    assert load_config(tmp_path / "config.toml", ENV).board.weather_effects
+    assert "weather_effects" in form.save(fields_of(form) | {"weather_effects": "occasionally"})
+    assert "weather_effects" not in fields_of(_form_for(tmp_path, 'theme = "sign"'))
+
+
+def test_lightning_flashes_are_a_separate_opt_in_for_weather_effects(tmp_path):
+    form = _form_for(tmp_path, 'theme = "sign"\ndisplay = "hdmi-1280x400"')
+    assert 'name="lightning_flashes" type="checkbox"' in form.render("tok")
+    assert "lightning_flashes" not in fields_of(form)
+    assert form.save(fields_of(form) | {"weather_effects": "true", "lightning_flashes": "on"}) == {}
+    assert load_config(tmp_path / "config.toml", ENV).board.lightning_flashes
+    assert fields_of(form)["lightning_flashes"] == "on"
+    assert form.save(fields_of(form) | {"weather_effects": "false"}) == {}
+    assert not load_config(tmp_path / "config.toml", ENV).board.lightning_flashes
+    fields = fields_of(form)
+    assert fields.pop("lightning_flashes") == "on"
+    assert form.save(fields | {"weather_effects": "true"}) == {}
+    assert not load_config(tmp_path / "config.toml", ENV).board.lightning_flashes
+    assert "lightning_flashes" not in _form_for(tmp_path, 'theme = "sign"').render("tok")

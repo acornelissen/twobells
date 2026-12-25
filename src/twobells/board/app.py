@@ -24,7 +24,7 @@ from ..settings import show as show_items
 from ..settings.resetcodes import ResetCodes, spaced
 from ..sources.bods import Vehicle
 from ..sources.lastbus import screen_line
-from ..sources.weather import Hour, hours_from_dicts, hours_to_dicts, rain_line
+from ..sources.weather import WMO_TEXT, Hour, hours_from_dicts, hours_to_dicts, rain_line
 from ..timetable.route import RouteStrip, locate, where
 from . import positions as row_positions
 from .ahead import Ahead, Tick, show_ahead
@@ -190,6 +190,8 @@ class Board:
     leave: tuple[str, ...] | None = None
     pause: PagePause | None = None
     empty_state: str = "platform"
+    weather_effects: bool = False
+    lightning_flashes: bool = False
 
 
 def reset_code_page(folder: Path, timezone: str) -> Callable[[], CodeView | None]:
@@ -443,7 +445,60 @@ def _poll_weather(weather: Weather, state: dict, now: datetime) -> None:
         log.warning("weather: fetch failed: %s", error)
         return
     entry["hours"] = hours_to_dicts(hours)
+    entry["daylight"] = getattr(weather.source, "daylight", {})
+    current = getattr(weather.source, "current", None)
+    entry["observed"] = to_iso(current.at) if current else None
+    entry["code"] = current.code if current else None
+    entry["wind"] = getattr(current, "wind", None)
+    entry["gust"] = getattr(current, "gust", None)
     entry["last_success"] = to_iso(now)
+
+
+def _effect(state: dict, now: datetime) -> str | None:
+    """Stop showing current conditions after two missed half-hourly polls."""
+    entry = state.get("weather")
+    if not isinstance(entry, dict):
+        return None
+    observed = _saved_time(entry, "observed")
+    if observed is None or not timedelta() <= now - observed < timedelta(hours=1):
+        return None
+    code = entry.get("code")
+    if type(code) is not int or code not in WMO_TEXT:
+        return None
+    if code <= 1:
+        return "clear"
+    if code <= 3:
+        return "cloud"
+    if code in (45, 48):
+        return "fog"
+    if code in (71, 73, 75, 77, 85, 86):
+        return "snow"
+    return "storm" if code >= 95 else "rain"
+
+
+def _wind(entry: dict) -> tuple[bool, bool]:
+    """Classify current mph readings, including those restored from disk."""
+    def mph(key: str) -> float:
+        value = entry.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return 0
+        return value if 0 <= value <= 250 else 0
+
+    speed = mph("wind")
+    return speed >= 8, speed >= 20 or mph("gust") >= 30
+
+
+def _daylight(board: Board, state: dict, now: datetime) -> tuple[int, int] | None:
+    """Use today's local sunrise and sunset even if a later forecast failed."""
+    entry = state.get("weather")
+    if board.weather is None or not isinstance(entry, dict) or ("rain" not in board.show and not board.weather_effects):
+        return None
+    days = entry.get("daylight")
+    pair = days.get(now.date().isoformat()) if isinstance(days, dict) else None
+    if (isinstance(pair, list) and len(pair) == 2 and all(type(n) is int for n in pair)
+            and 0 <= pair[0] < pair[1] < 1440):
+        return pair[0], pair[1]
+    return None
 
 
 def _rain_until(board: Board, departures: list[Departure], now: datetime) -> datetime:
@@ -746,7 +801,8 @@ def _make(board: Board, state: dict, display: Display, now: datetime, prime: boo
     if live and board.positions is not None and "where" in board.show:
         row_positions.poll(board.positions, board.sources, state, now, fetched)
         strips = row_positions.strips(board.positions, board.sources, state, now)
-    if board.weather is not None and "rain" in board.show:
+    effects = board.weather_effects and live and board.theme.name == "sign" and board.weather is not None
+    if board.weather is not None and ("rain" in board.show or effects):
         _poll_weather(board.weather, state, now)
     entries = state.get("sources", {})
     stale = {
@@ -754,6 +810,8 @@ def _make(board: Board, state: dict, display: Display, now: datetime, prime: boo
         if _is_stale(c, entries.get(c.source.name, {}), now, _untrusted(c, started))
     }
     departures = {mode: _departures(state, mode, now) for mode in board.modes}
+    effect = _effect(state, now) if effects else None
+    slant_rain, strong_wind = _wind(state["weather"]) if effect else (False, False)
     view = build_view(
         title=board.title,
         departures=departures,
@@ -772,6 +830,11 @@ def _make(board: Board, state: dict, display: Display, now: datetime, prime: boo
         scroll=board.scrolling,
         labels=_labels(board),
         empty_state=board.empty_state,
+        daylight=_daylight(board, state, now),
+        lightning_flashes=effects and board.lightning_flashes,
+        weather_effect=effect,
+        slant_rain=slant_rain,
+        strong_wind=strong_wind,
         leave=board.leave,
     )
 

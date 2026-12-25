@@ -13,6 +13,7 @@ on the board moves by the same clock.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
@@ -95,12 +96,15 @@ class Frame:
     image: Image.Image
     scrolls: tuple[Scroll, ...] = ()
     flaps: tuple[Flap, ...] = ()
+    animate: Callable[[Image.Image, float], None] | None = None
 
     def at(self, seconds: float) -> Image.Image:
         """The board with every field `seconds` into its scroll."""
         image = self.image.copy()
         for scroll in self.scrolls:
             image.paste(scroll.patch(scroll.offset(seconds)), scroll.box[:2])
+        if self.animate:
+            self.animate(image, seconds)
         return image
 
 
@@ -134,6 +138,8 @@ class Scroller:
         image = frame.image.copy()
         for scroll, offset in self._offsets(seconds):
             image.paste(scroll.patch(offset), scroll.box[:2])
+        if frame.animate:
+            frame.animate(image, seconds)
         return image
 
     def moved(self, seconds: float) -> list[tuple[Box, Image.Image]]:

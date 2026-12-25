@@ -57,7 +57,7 @@ NOTES: dict[tuple[str, str], str] = {
     ("trains_buses", "Buses"): "Departures from your stops.",
     ("trains_buses", "Trams"): "Metrolink departures from your tram stops, from TfGM's timetable; or London's "
                                "Underground, DLR, trams and river buses, live from TfL.",
-    ("trains_buses", "Weather"): "A rain warning beside the departures, and the dashboard's forecast.",
+    ("trains_buses", "Weather"): "The board's rain warning and weather effects, and the dashboard's forecast.",
     ("board", "Display"): "How the board looks.",
     ("board", "Modes of transport"): "Which departures the board shows, each in a section of its own.",
     ("board", "What to show"): "What the board shows beside the departures.",
@@ -78,9 +78,10 @@ _MISSING = {
     "bus": ("Buses aren't set up.", "Pick stops with setup",
             ", which finds their bus companies too, or add a [bus] section to config.toml."),
     "metro": ("Trams aren't set up.", "Pick tram stops with setup", ", or add a [metro] section to config.toml."),
-    "weather": ("No location is set for the rain warning and forecast.", "Set home with setup",
+    "weather": ("No location is set for the weather.", "Set home with setup",
                 ", or add a [weather] section with lat and lon to config.toml."),
 }
+_SCREEN_FIELDS = {"pause_pages", "empty_state", "weather_effects", "lightning_flashes"}
 # The fields a section not set up still shows, so it can be set up here: tram
 # stops by their codes, for those who want trams nowhere near home. With the
 # words that then end the section's "not set up" line.
@@ -241,10 +242,10 @@ class GroupForm:
         for f in schema.fields(display, theme, size, chosen):
             if f.page not in self._pages or (f.group != "general" and f.group not in on):
                 continue
-            if f.kind == "check" and (not self._choosing_views() or f.name.removeprefix("view_")
+            if f.key == "views" and (not self._choosing_views() or f.name.removeprefix("view_")
                                       not in self._install.offered):
                 continue
-            if f.name in ("pause_pages", "empty_state") and DISPLAY_PANELS.get(display, DISPLAY_PANELS["inky"]).epaper:
+            if f.name in _SCREEN_FIELDS and DISPLAY_PANELS.get(display, DISPLAY_PANELS["inky"]).epaper:
                 continue
             if f.name == "bus_daily_budget" and not self._transportapi(data):
                 continue
@@ -274,7 +275,7 @@ class GroupForm:
         values = {}
         on = self._views_on(data)
         for f in self._fields(data, str(data.get("theme", ""))):
-            if f.kind == "check":
+            if f.key == "views":
                 values[f.name] = "on" if f.name.removeprefix("view_") in on else ""
                 continue
             if f.name == "bank_holidays":
@@ -295,6 +296,8 @@ class GroupForm:
             value = source.get(f.key) if isinstance(source, dict) else None
             if value is None:
                 value = _default(f, data)
+            if f.kind == "check":
+                value = "on" if value is True else ""
             if f.check is schema.on_off:
                 value = "false" if value is False else "true"  # on unless turned off
             values[f.name] = _shown(value, f.kind)
@@ -322,7 +325,7 @@ class GroupForm:
         errors: dict[str, str] = {}
         changes: dict = {}
         for f in form:
-            if f.kind == "check":
+            if f.key == "views":
                 continue  # the views, below
             if f.needs is not None and f.needs not in data and (f.name not in _SETS_UP
                                                                  or not fields.get(f.name, "").strip()):
@@ -336,7 +339,7 @@ class GroupForm:
             if f.kind == "modes":
                 errors |= _save_modes(f, data, fields, shown, changes)
                 continue
-            if f.name in ("pause_pages", "empty_state") and fields.get(f.name) == shown[f.name]:
+            if f.name in _SCREEN_FIELDS and fields.get(f.name, "") == shown[f.name]:
                 continue  # like modes and show, leave [board] alone until edited
             if (f.needs in off and f.key != "enabled" and not rows.get(f.name)
                     and not edited(fields.get(f.name, ""), shown[f.name])):

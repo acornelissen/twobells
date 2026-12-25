@@ -409,3 +409,23 @@ def test_timings_say_how_much_of_the_board_went_to_the_screen(caplog):
     [whole_board, bands] = caplog.records
     assert whole_board.args == () and "whole" in whole_board.msg
     assert bands.args[:2] == (1, 10)  # type: ignore[index] - one band of the 400 rows' 10 changed
+
+
+def test_weather_moves_between_ticks_and_clears_without_trails():
+    from dataclasses import replace
+
+    screen = CanvasScreen()
+    display = ScreenDisplay(screen=screen, panel=HDMI_1920X440)
+    draw = THEMES["sign"].frame
+    view = replace(flap_board("07:12"), weather_effect="rain", scroll=False)
+    rain = draw(view, SCREEN_PALETTE, display.panel)
+    display.show_frame(rain, 100)
+    assert display.scrolling
+    first = screen.canvas.tobytes()
+    display.scroll(100.4)
+    assert screen.canvas.tobytes() != first
+    assert screen.canvas.tobytes() == whole(rain, 100.4, panel=display.panel).tobytes()
+    clear = draw(replace(view, weather_effect=None), SCREEN_PALETTE, display.panel)
+    display.show_frame(clear, 101)
+    assert not display.scrolling
+    assert screen.canvas.tobytes() == whole(clear, 101, panel=display.panel).tobytes()

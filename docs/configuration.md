@@ -56,6 +56,8 @@ Outside the store, a Pi keeps `config.toml` and a `secrets.env` of your own in `
 
 ### Going back to an older release
 
+Before returning to 0.9.0 or earlier, remove `weather_effects` and `lightning_flashes` from `[board]` in `config.toml` if present.
+
 Before returning to 0.8.0 or earlier, remove `empty_state` from `[board]` if you added it to `config.toml`. Those versions reject the unknown setting. If you chose the clock on the settings site, 0.8.0 ignores that saved choice.
 
 An older release may not read what a newer one keeps. The punctuality history is one: 0.1.0 reads only its version 1, and 0.2.0 and later keep version 3. After going back to 0.1.0, a Pi's dashboard has no punctuality history, and in Docker or on a desktop the app stops at the start, saying so in its log. To put the history back as it was before it was moved on, with the app stopped, copy `history.sqlite3.v1` over `history.sqlite3`, and delete `history.sqlite3-wal` and `history.sqlite3-shm` if they are there. What was recorded since is lost. Each install's commands are under Updating: [on a Pi](install-pi.md#updating) (`upgrade.sh` prints them too when it goes back), [in Docker](docker.md#updating) and [on a desktop](desktop.md#updating).
@@ -104,6 +106,12 @@ Without a `show` list, each view shows everything except the board's speaker ann
 
 For the station board look, add `empty_state = "clock"` under `[board]` to show a large digital clock on HDMI when all sections are empty. The default is `"platform"`, a quiet station scene. E-paper keeps the scene and the last update time. If a feed has stopped updating or needs a key, its message stays visible. This setting is independent of the rotating clock page.
 
+Set `weather_effects = true` under `[board]` to animate the current weather behind departures, the quiet platform or the clock. It defaults to `false` and works only in the station board look (`theme = "sign"`) on HDMI. Set a [weather location](#rain-warning-set-up) first. The effects work even when `show` leaves out `rain`. With both on, one request supplies both.
+
+The board uses current wind speed and gusts from the same request. Rain slants at 8 mph and above. At 20 mph sustained or gusts of 30 mph, gust lines move across the board. Rain and thunderstorms keep the gust lines and hide the leaves. Missing wind readings leave the rain vertical.
+
+Storms have no flashes by default. With weather effects on, set `lightning_flashes = true` under `[board]` for an occasional full-screen flash during thunderstorms. The text turns black against the lit background.
+
 On an HDMI screen, set `pause_pages = true` in `[board]` to [keep departures in view](reading-the-board.md#the-hdmi-screen) from five minutes before you need to leave until departure, and for two minutes after a platform change. It defaults to `false` and is independent of the presets.
 
 Beside each list, `leave_modes` names the modes that view gives leave times for: the board's "Leave by" and "Leave in" (**When to leave** on the Board page), and the modes the dashboard's Next to catch picks from (its tickboxes on the Dashboard page). The dashboard's rows keep their leave times whatever it says.
@@ -123,7 +131,7 @@ What no view shows isn't fetched either, so leaving things out saves calls to th
 | Fetched | For |
 |---|---|
 | The departures | Always, whatever the lists say. The punctuality history keeps recording from them, so it is there if you tick Punctuality or Performance again |
-| The forecast (Open-Meteo) | The board's `rain`; the dashboard's `weather` |
+| The forecast (Open-Meteo) | The board's `rain` or `weather_effects`, or the dashboard's `weather` |
 | Disruption checks (BODS situations, engineering works) | The dashboard's `disruptions`. The board's `disruption` notices come with its train times, at no extra cost |
 | Where each train is (Service Details) | The board's `where`; the dashboard's `where` or `area_map` |
 | Where trains that have left are (Service Details) | The dashboard's `performance`, for the Delay Repay list, with a filter station and a Service Details key |
@@ -174,7 +182,7 @@ lon = -1.95
 threshold_percent = 50
 ```
 
-`enabled = false` in `[weather]` switches the warning and the dashboard's forecast off and keeps the location, as **Show the weather: Off** on the Trains and buses page does. The board checks the forecast every 30 minutes, only while it is checking trains, buses or trams, and only while it shows the rain warning (see [What each view shows](#what-each-view-shows)). If it can't be fetched, the last forecast is used for up to 3 hours.
+`enabled = false` in `[weather]` switches off rain warnings, weather effects and the dashboard's forecast and keeps the location, as **Show the weather: Off** on the Trains and buses page does. The board checks the forecast every 30 minutes, only while it is checking trains, buses or trams, and only for rain warnings or weather effects (see [What each view shows](#what-each-view-shows)). If it can't be fetched, the board uses the last forecast for rain warnings for up to 3 hours. Weather effects stop when the current conditions are an hour old.
 
 ## Bank holidays
 

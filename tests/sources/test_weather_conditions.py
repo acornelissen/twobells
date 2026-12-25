@@ -59,10 +59,11 @@ def test_source_asks_for_current_hourly_and_daily_weather_in_mph():
     }
 
 
-def test_the_rain_warning_url_is_unchanged():
+def test_the_board_requests_rain_and_daylight_without_current_conditions_by_default():
     query = parse_qs(urlsplit(source_returning(b"").url()).query)
     assert query["hourly"] == ["precipitation_probability,precipitation"]
-    assert "current" not in query and "daily" not in query and "wind_speed_unit" not in query
+    assert query["daily"] == ["sunrise,sunset"]
+    assert "current" not in query and "wind_speed_unit" not in query
 
 
 def test_parses_now():

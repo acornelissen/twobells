@@ -2737,3 +2737,55 @@ def test_the_walk_can_start_before_midnight_for_a_train_tomorrow():
     midnight = THU_0700.replace(hour=0, second=20) + timedelta(days=1)
     assert run_once(board, state, FakeScreen(), midnight).page == "departures"
     assert run_once(board, state, FakeScreen(), midnight + timedelta(minutes=3, seconds=-10)).page == "clock"
+
+
+def test_platform_keeps_todays_daylight_during_an_outage_and_ignores_bad_saved_times():
+    weather, board, display, state = weather_setup()
+    day = THU_0700.date().isoformat()
+    weather.daylight = {day: [480, 970]}
+    assert run_once(board, state, display, THU_0700).view.daylight == (480, 970)
+    weather.error = OSError("offline")
+    assert run_once(board, state, display, at("07:31")).view.daylight == (480, 970)
+    for bad in ({day: [970, 480]}, {day: ["480", 970]}, {day: [0, 1440]}, {"yesterday": [480, 970]}, None):
+        state["weather"]["daylight"] = bad
+        assert run_once(board, state, display, at("07:32")).view.daylight is None
+
+
+@pytest.mark.parametrize("code,effect", [(0, "clear"), (3, "cloud"), (45, "fog"), (61, "rain"), (85, "snow"),
+                                         (99, "storm"), (None, None), (True, None), (100, None)])
+def test_current_weather_is_independent_of_the_rain_warning_and_expires(code, effect):
+    from types import SimpleNamespace
+
+    from twobells.board.themes import theme_named
+
+    weather, board, _, state = weather_setup()
+    board = dataclasses.replace(board, theme=theme_named("sign"), weather_effects=True, lightning_flashes=True,
+                                show=board.show - {"rain"})
+    weather.current = SimpleNamespace(at=THU_0700, code=code)
+    screen = FakeScreen()
+    view = run_once(board, state, screen, THU_0700).view
+    assert view.weather_effect == effect and view.rain is None and view.lightning_flashes
+    weather.error = OSError("offline")
+    assert run_once(board, state, screen, at("07:59")).view.weather_effect == effect
+    assert run_once(board, state, screen, at("08:00")).view.weather_effect is None
+
+
+@pytest.mark.parametrize("wind,gust,slant,strong", [
+    (7.9, 29.9, False, False), (8, None, True, False), (19.9, 29, True, False),
+    (20, None, True, True), (6, 30, False, True), (12, 34, True, True),
+    (None, None, False, False), ("20", 251, False, False), (float("nan"), True, False, False),
+])
+def test_current_wind_controls_the_rain_angle_and_gusts_independently(wind, gust, slant, strong):
+    from types import SimpleNamespace
+
+    from twobells.board.themes import theme_named
+
+    source, board, _, state = weather_setup()
+    source.current = SimpleNamespace(at=THU_0700, code=61, wind=wind, gust=gust)
+    board = dataclasses.replace(board, theme=theme_named("sign"), weather_effects=True)
+    screen = FakeScreen()
+    view = run_once(board, state, screen, THU_0700).view
+    assert (view.weather_effect, view.slant_rain, view.strong_wind) == ("rain", slant, strong)
+    source.error = OSError("offline")
+    stale = run_once(board, state, screen, at("08:00")).view
+    assert stale.weather_effect is None and not stale.slant_rain and not stale.strong_wind

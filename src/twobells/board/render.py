@@ -77,6 +77,7 @@ class Palette:
 
 
 # A screen's palette: e-paper's three colours, and those only a screen has.
+WEATHER_INK = 6  # subdued accent for animated dots on HDMI
 SCREEN_PALETTE = Palette(white=0, black=1, accent=2, green=3, red=4, tile=5)
 
 
@@ -714,7 +715,12 @@ def header_text(view: BoardView, fonts: Fonts, width: int, scale: int) -> tuple[
     return fit_text(text, fonts.bold, room), stamp, stamp_x
 
 
-def apply_preview(image: Image.Image, palette: Palette) -> None:
+def weather_colour(accent: tuple[int, int, int]) -> tuple[int, int, int]:
+    red, green, blue = accent
+    return red * 2 // 5, green * 2 // 5, blue * 2 // 5
+
+
+def apply_preview(image: Image.Image, palette: Palette, *, weather: bool = False) -> None:
     """Real colours for a PNG preview; a panel's own image keeps its indices."""
     if not palette.preview:
         return
@@ -722,6 +728,8 @@ def apply_preview(image: Image.Image, palette: Palette) -> None:
     colours[palette.white] = (255, 255, 255)
     colours[palette.black] = (0, 0, 0)
     colours[palette.accent] = _PREVIEW_ACCENTS[palette.preview]
+    if weather:
+        colours[WEATHER_INK] = weather_colour(colours[palette.accent])
     for name, rgb in SCREEN_ONLY_RGB.items():
         index = getattr(palette, name)
         if index is not None:

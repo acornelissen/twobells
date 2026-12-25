@@ -118,6 +118,7 @@ def test_source_asks_for_the_hourly_rain_forecast_in_the_boards_timezone():
         "latitude": "53.44",  # rounded: an exact position (here Glossop station) isn't needed
         "longitude": "-1.95",
         "hourly": "precipitation_probability,precipitation",
+        "daily": "sunrise,sunset",
         "timezone": "Europe/London",
         "forecast_days": "2",
     }
@@ -187,3 +188,29 @@ def test_a_reading_that_is_not_a_real_number_is_refused(bad):
     data["hourly"]["precipitation"][0] = bad
     with pytest.raises(ValueError, match="rainfall"):
         parse_forecast(data)
+
+
+def test_board_gets_daylight_from_the_rain_request_and_can_still_use_rain_without_it():
+    data = payload()
+    data["daily"] = {"time": ["2026-10-09"], "sunrise": ["2026-10-09T07:20"], "sunset": ["2026-10-09T18:34"]}
+    source = OpenMeteoSource(53.44, -1.95, http_get=lambda url, limit: json.dumps(data).encode())
+    assert len(source.fetch()) == 48
+    assert source.daylight == {"2026-10-09": [440, 1114]}
+    data["daily"]["sunset"] = []
+    assert len(source.fetch()) == 48
+    assert source.daylight == {}
+
+
+def test_effects_read_the_current_code_from_the_same_forecast():
+    data = payload()
+    data["current"] = {"time": "2026-10-09T07:15", "weather_code": 95,
+                       "wind_speed_10m": 26.5, "wind_gusts_10m": 40}
+    source = OpenMeteoSource(53.44, -1.95, effects=True, http_get=lambda url, limit: json.dumps(data).encode())
+    query = parse_qs(urlsplit(source.url()).query)
+    assert query["current"] == ["weather_code,wind_speed_10m,wind_gusts_10m"]
+    assert query["wind_speed_unit"] == ["mph"]
+    assert len(source.fetch()) == 48
+    assert source.current.code == 95 and source.current.at.isoformat() == "2026-10-09T07:15:00"
+    assert source.current.wind == 26.5 and source.current.gust == 40
+    data["current"]["time"] = "invalid"
+    assert len(source.fetch()) == 48 and source.current is None

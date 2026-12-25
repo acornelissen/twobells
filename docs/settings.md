@@ -56,7 +56,7 @@ The version running is at the foot of every page.
   - **Only trams heading to:** optional, separated by commas, for example `Bury, Altrincham`. Empty shows every tram.
   - Advanced: **Tram stop codes**, one per line, written `LABEL = stop code`, for example `T = 9400ZZMAPIC`, or TfL's code for a London stop, like `T = 940GZZLUBNK`; up to 4, all Metrolink or all London.
 - **Weather** (once setup or `config.toml` gives a location; see [Rain warning set-up](configuration.md#rain-warning-set-up))
-  - **Show the weather:** on or off. The rain warning on the board and the dashboard's forecast.
+  - **Show the weather:** on or off. Controls the board's rain warning, weather effects and the dashboard's forecast.
   - **Warn of rain when the chance is at least:** choose 50% to get a warning at 50% or above.
   - **Location:** shown, not changed here: setup sets it from home.
 
@@ -73,6 +73,9 @@ How the board is doing is on the [Overview](#overview), under **On the board**: 
 - **Display**
   - **Look:** station board or plain, and on an HDMI screen also TFT, white and yellow on black (see [Reading the board](reading-the-board.md#the-tft-look)), and split-flap, white letters on flipping tiles (see [Reading the board](reading-the-board.md#the-split-flap-look)). E-paper isn't offered either, and refuses them in `config.toml` (`theme = "tft"` or `"flap"`).
   - **Rotation:** if the display is mounted upside down (or, for the screen, on its side).
+  - **Weather effects** (HDMI only, off by default) animates the current weather behind departures, the quiet platform or the clock in the station board look. Clear skies, cloud, fog, rain, snow and thunderstorms all leave text and dividers clear. Set home in setup and switch on **Show the weather** in [Trains and buses](#trains-and-buses). Effects work without the **Rain warning** and share its forecast when both are on.
+    - Rain falls straight down below 8 mph and diagonally from 8 mph. At 20 mph or with gusts of 30 mph, sweeping lines show the gusts. Tumbling leaves appear too, except during rain and thunderstorms.
+    - **Lightning flashes** appears when you turn on weather effects. Tick it for an occasional full-screen flash during thunderstorms. The text turns black against the lit background. Leave it unticked (the default) for storms without flashes.
   - **When there are no departures** (HDMI only) lets you choose **Quiet platform** (the default) or a large digital **Clock** in the station board look. This choice applies when all sections have no upcoming departures. **Preview** uses sample departures, so it won't show this screen.
   - **Keep departures in view** (HDMI only, off by default) pauses the bus and clock pages from five minutes before you need to leave until departure, and for two minutes after a platform change. [Reading the board](reading-the-board.md#the-hdmi-screen) explains which rows count.
   - **Display:** which display `config.toml` sets. Changing it means switching services, so it's set there only.

@@ -87,6 +87,12 @@ rotate = 0
 # pause_pages = false
 # Station board look on HDMI with no upcoming departures: "platform" or "clock".
 # empty_state = "platform"
+# Animate current conditions in the station board look on HDMI. Needs a
+# [weather] location below. Works with or without "rain" in show.
+# weather_effects = false
+# During thunderstorms, briefly light the whole screen and turn
+# the lettering black. Requires weather_effects.
+# lightning_flashes = false
 
 # Which views are on: "board" (a Pi only), "dashboard", or both. The setup
 # wizard and the General tab set it. Default: the board on a Pi, the
@@ -235,7 +241,8 @@ A = "CHANGE_ME"   # like "1000DGHS0900"
 # says "Rain from 07:10 (70%)" when rain is likely before you would reach the
 # next train or bus you can still catch (or within the hour, without walk
 # times). Polled every 30 minutes, only inside the train, bus and tram windows,
-# and only while [board] show has "rain" (the dashboard's "weather" has its own).
+# for rain warnings or weather effects. Both share one request. The dashboard
+# checks the weather separately.
 # Two decimal places is plenty; that is all that is sent.
 # [weather]
 # enabled = true   # false switches the warning and the dashboard's forecast off; the location is kept, unread

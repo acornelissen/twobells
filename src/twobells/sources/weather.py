@@ -325,7 +325,11 @@ class OpenMeteoSource:
         timezone: str = "Europe/London",
         base_url: str = DEFAULT_BASE_URL,
         http_get: HttpGetBytes | None = None,
+        effects: bool = False,
     ) -> None:
+        self.effects = effects
+        self.current: Current | None = None
+        self.daylight: dict[str, list[int]] = {}
         self._lat = lat
         self._lon = lon
         self._timezone = timezone
@@ -339,9 +343,13 @@ class OpenMeteoSource:
             "latitude": f"{self._lat:.2f}",
             "longitude": f"{self._lon:.2f}",
             "hourly": "precipitation_probability,precipitation",
+            "daily": "sunrise,sunset",
             "timezone": self._timezone,
             "forecast_days": 2,
         }
+        if self.effects:
+            params["current"] = "weather_code,wind_speed_10m,wind_gusts_10m"
+            params["wind_speed_unit"] = "mph"
         return f"{self._base_url}?{urlencode(params)}"
 
     def fetch(self) -> list[Hour]:
@@ -350,7 +358,15 @@ class OpenMeteoSource:
             payload = json.loads(body)
         except ValueError:
             raise ValueError("Forecast is not JSON") from None
-        return parse_forecast(payload)
+        hours = parse_forecast(payload)
+        self.current = _current(payload.get("current")) if self.effects else None
+        try:
+            days = _sun(payload.get("daily"))
+        except ValueError:
+            days = []  # A bad daily series needn't cost the board its rain warning.
+        self.daylight = {day.isoformat(): [rise.hour * 60 + rise.minute, end.hour * 60 + end.minute]
+                         for day, rise, end in days}
+        return hours
 
     def conditions_url(self) -> str:
         params = {

@@ -21,7 +21,7 @@ from PIL.Image import Image
 
 from ..flaps import Flapper
 from ..panel import HDMI_1280X400, Panel
-from ..render import SCREEN_ONLY_RGB, SCREEN_PALETTE, Palette
+from ..render import SCREEN_ONLY_RGB, SCREEN_PALETTE, WEATHER_INK, Palette, weather_colour
 from ..scroll import Box, Frame, Scroller
 
 log = logging.getLogger(__name__)
@@ -50,6 +50,8 @@ def panel_colours(palette: Palette, accent: str, rgb: dict[str, tuple[int, int, 
         index = getattr(palette, name)
         if index is not None:
             colours[index] = colour
+    if palette == SCREEN_PALETTE:
+        colours[WEATHER_INK] = weather_colour(rgb[accent])
     return [value for colour in colours for value in colour]
 
 
@@ -161,13 +163,14 @@ class ScreenDisplay:
         self._rotate = rotate
         self._screen = screen
         self._scroller = Scroller()
+        self._animated: Frame | None = None
         self._flapper = Flapper()
         self._shown: Image | None = None  # the board on the screen, in palette indices, unturned
 
     @property
     def scrolling(self) -> bool:
         """Whether anything moves between redraws: text scrolling, or tiles turning over."""
-        return self._scroller.scrolling or self._flapper.flapping
+        return self._animated is not None or self._scroller.scrolling or self._flapper.flapping
 
     def show(self, image: Image) -> None:
         """A still board: nothing scrolls until the next Frame."""
@@ -175,6 +178,7 @@ class ScreenDisplay:
 
     def show_frame(self, frame: Frame, seconds: float) -> None:
         """The whole board, its scrolling text and turning tiles where they are at `seconds` on the board's clock."""
+        self._animated = frame if frame.animate else None
         image = self._scroller.show(frame, seconds)
         for box, patch in self._flapper.show(frame.flaps, seconds):
             image.paste(patch, box[:2])
@@ -182,6 +186,10 @@ class ScreenDisplay:
 
     def scroll(self, seconds: float) -> None:
         """Moves the scrolling text and turning tiles to `seconds`, updating only the boxes that moved."""
+        if self._animated:
+            # Weather spans the board. Recompose from the clean frame to erase old dots.
+            self._push(self._scroller.show(self._animated, seconds))
+            return
         for box, patch in [*self._scroller.moved(seconds), *self._flapper.moved(seconds)]:
             self._screen_now().patch(self._turned(patch), self._turned_at(box))
             if self._shown is not None:

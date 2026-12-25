@@ -159,7 +159,7 @@ def draw_header(drawn: Path) -> None:
     font.draw(ImageDraw.Draw(title), (0, 0), "Two Bells", 1)
     banner.paste(amber, (28, 23), title.resize((title.width * 5, HEIGHT * 5), Image.Resampling.NEAREST))
     scene = Image.new("1", (250, 84))
-    draw_platform(ImageDraw.Draw(scene), scene.width, 16, 1)
+    draw_platform(ImageDraw.Draw(scene), scene.width, 16, 1, "22:08")
     banner.paste(amber, (278, 0), scene)
     banner.save(drawn)
 

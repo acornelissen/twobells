@@ -227,6 +227,10 @@ input.w-20 { width: 22em; max-width: 100%; }
 .times .field { margin-bottom: var(--s-3); }
 /* No window at all marks the field, not every box in it. */
 .windows.has-error .time:not(.has-error) input { border: 1px solid var(--edge); }
+/* Keep the lightning preference when effects are switched off. */
+.radios:has(input[name="weather_effects"][value="false"]:checked) + .check:has(#lightning_flashes):not(.has-error) {
+  display: none;
+}
 /* A checkbox with its label beside it, and its hint and error below the label. */
 .check { display: grid; grid-template-columns: auto 1fr; column-gap: var(--s-3); align-items: start; }
 .check input { grid-row: 1 / span 3; width: 1.5rem; height: 1.5rem; min-height: 0; margin: 0.125rem 0 0; }

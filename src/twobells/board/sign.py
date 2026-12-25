@@ -12,9 +12,9 @@ draws each dot as a block of pixels, with a dark gap between LEDs once there is 
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 from ..core.model import Strip
 from ..settings import modes as mode_list
@@ -29,11 +29,12 @@ from .panel import (
     STRIP_COLUMN_MIN_WIDTH,
     Panel,
 )
-from .platform_scene import PLATFORM_HEIGHT, draw_platform
-from .render import HEIGHT, WIDTH, Palette, apply_preview, fit_text, note_text, share_out
+from .platform_scene import DEFAULT_DAYLIGHT, PLATFORM_HEIGHT, draw_platform
+from .render import HEIGHT, WEATHER_INK, WIDTH, Palette, apply_preview, fit_text, note_text, share_out
 from .route import RouteView
 from .scroll import Frame, Scroll, frame_of
 from .view import BoardView, Row, Section, Style, destination_text
+from .weather_dots import weather_dots
 
 MARGIN = 3
 _LINE = 11
@@ -434,7 +435,7 @@ def _footer(layout: SignLayout, view: BoardView, width: int, height: int, big_cl
             rain_x = free_end - _w(view.rain) if big_clock else clock_x - _NOTES_GAP - _w(view.rain)
             layout.add(rain_x, line_y, view.rain)
             note_end = rain_x - _NOTES_GAP
-        elif big_clock and _w(note) <= width - 2 * MARGIN:
+        elif big_clock and not badge and _w(note) <= width - 2 * MARGIN:
             layout.add((width - _w(note)) // 2, line_y, note)
             return
         layout.fit(MARGIN, line_y, note, note_end - MARGIN)
@@ -514,19 +515,18 @@ def _row_counts(wants: list[int], height: Callable[[int, int], int], bottom: int
     return counts
 
 
-def _empty_message(section: Section) -> str | None:
+def _instruction(section: Section) -> str | None:
     """None for a quiet service. Keep source instructions such as a missing rail key."""
     if section.mode != "metro" and section.empty_text != mode_list.mode(section.mode).empty:
         return section.empty_text
-    if section.stale:
-        return f"{section.label}: times unavailable"
     return None
 
 
 def _quiet_board(layout: SignLayout, view: BoardView, width: int, height: int, footer_y: int) -> None:
     """One scene and one message across the board. E-paper keeps its update stamp."""
     big_clock = view.clock is not None and view.empty_state == "clock"
-    has_footer = not big_clock or bool(note_text(view))
+    stale = [s for s in view.sections if s.stale]
+    has_footer = not big_clock or bool(note_text(view)) or bool(stale)
     bottom = footer_y - 8 if has_footer else height
     if has_footer:
         layout.rules.append(bottom)
@@ -540,6 +540,12 @@ def _quiet_board(layout: SignLayout, view: BoardView, width: int, height: int, f
     else:
         layout.platform_top = top
     caption = "No upcoming departures"
+    if stale:
+        service = "Departure"
+        if len(stale) == 1:
+            label = stale[0].label
+            service = {"Trains": "Train", "Buses": "Bus", "Trams": "Tram", "River buses": "River bus"}.get(label, label)
+        caption = f"{service} times unavailable"
     layout.add((width - _w(caption)) // 2, top + scene_height + 10, caption)
     _footer(layout, view, width, height, big_clock)
 
@@ -578,7 +584,7 @@ def sign_layout(view: BoardView, width: int = WIDTH, height: int = HEIGHT) -> Si
     footer_rule = bool(counts) and _fits([section_height(i, c) for i, c in enumerate(counts)], ruled)
     bottom = ruled if footer_rule else footer_y - 2
     layout.limits = {s.mode: count for s, count in zip(sections, counts, strict=True)}
-    if sections and all(not s.rows and _empty_message(s) is None for s in sections):
+    if sections and all(not s.rows and _instruction(s) is None for s in sections):
         _quiet_board(layout, view, width, height, footer_y)
         return layout
     # Give an empty line breathing room only where no departure would be lost.
@@ -595,7 +601,9 @@ def sign_layout(view: BoardView, width: int = WIDTH, height: int = HEIGHT) -> Si
             layout.rules.append(rule)
             y = rule + _BELOW_RULE
         if not section.rows:
-            message = _empty_message(section)
+            message = _instruction(section)
+            if message is None and section.stale:
+                message = f"{section.label}: times unavailable"
             if message is None:
                 mode = mode_list.mode(section.mode)
                 message = (f"No upcoming {mode.noun}" if section.label == mode.label
@@ -621,7 +629,9 @@ def _ink(palette: Palette) -> int:
 
 def render_sign(view: BoardView, palette: Palette, panel: Panel = PHAT) -> Image.Image:
     """The board, any scrolling text at its start."""
-    return sign_frame(view, palette, panel).image
+    # A still preview should never freeze mid-flash.
+    frame = sign_frame(replace(view, lightning_flashes=False), palette, panel)
+    return frame.at(0) if frame.animate else frame.image
 
 
 def sign_frame(view: BoardView, palette: Palette, panel: Panel = PHAT) -> Frame:
@@ -640,8 +650,10 @@ def sign_frame(view: BoardView, palette: Palette, panel: Panel = PHAT) -> Frame:
         draw.rectangle(band, fill=ink)
     for y in layout.rules:
         draw.point([(x, y) for x in range(MARGIN, width - MARGIN, 2)], fill=ink)
+    effect = view.weather_effect if not panel.epaper else None
     if layout.platform_top is not None:
-        draw_platform(draw, width, layout.platform_top, ink)
+        draw_platform(draw, width, layout.platform_top, ink, view.clock or view.updated, view.daylight,
+                      show_birds=effect is None)
     for item in layout.items:
         if item.scale > 1:
             mask = Image.new("L", (_w(item.text), GLYPH_H))
@@ -652,9 +664,47 @@ def sign_frame(view: BoardView, palette: Palette, panel: Panel = PHAT) -> Frame:
             font.draw(draw, (item.x, item.y), item.text, fill=palette.black if item.inverted else ink)
     for mark in layout.strips:
         draw.point(sorted(strip_dots(mark)), fill=palette.black if mark.inverted else ink)
+    background = _weather_background(image, layout, panel, palette, effect, view) if effect else None
     image = _enlarge(image, panel, palette.black, bands)
-    apply_preview(image, palette)
-    return frame_of(image, _scrolls(layout, palette, panel, width, height))
+    apply_preview(image, palette, weather=background is not None)
+    frame = frame_of(image, _scrolls(layout, palette, panel, width, height))
+    return replace(frame, animate=background) if background else frame
+
+
+def _weather_background(image: Image.Image, layout: SignLayout, panel: Panel, palette: Palette,
+                        effect: str, view: BoardView) -> Callable[[Image.Image, float], None]:
+    # Protect the whole field, including the spaces between words and moving letters.
+    mask = image.point([0 if i == palette.black else 255 for i in range(256)], "L")
+    pen = ImageDraw.Draw(mask)
+    for item in layout.items:
+        w, h = item_size(item)
+        if w:
+            pen.rectangle((int(item.x), item.y, int(item.x) + w - 1, item.y + h - 1), fill=255)
+    for y in layout.rules:
+        pen.line((0, y, image.width - 1, y), fill=255)
+    protected = mask.filter(ImageFilter.MaxFilter(5)).tobytes()
+    width, height = image.size
+    scale = panel.scale
+    left, top = (panel.width - width * scale) // 2, (panel.height - height * scale) // 2
+    edge = scale - 2 if scale >= 3 else scale - 1
+    hour, minute = map(int, (view.clock or view.updated).split(":")[:2])
+    rise, sunset = view.daylight or DEFAULT_DAYLIGHT
+    day = rise <= hour * 60 + minute < sunset
+
+    def paint(canvas: Image.Image, seconds: float) -> None:
+        draw = ImageDraw.Draw(canvas)
+        for x, y in weather_dots(effect, width, height, seconds, day, platform=layout.platform_top is not None,
+                                 slant_rain=view.slant_rain, strong_wind=view.strong_wind):
+            if not protected[y * width + x]:
+                px, py = left + x * scale, top + y * scale
+                draw.rectangle((px, py, px + edge, py + edge), fill=WEATHER_INK)
+        # Invert the finished board, including moving letters and reversed-out warnings.
+        if effect == "storm" and view.lightning_flashes and seconds % 12 < 0.2:
+            invert = list(range(256))
+            invert[palette.black], invert[palette.accent] = palette.accent, palette.black
+            canvas.paste(canvas.point(invert))
+
+    return paint
 
 
 def _scrolls(layout: SignLayout, palette: Palette, panel: Panel, width: int, height: int) -> list[Scroll]:

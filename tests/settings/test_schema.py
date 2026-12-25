@@ -56,9 +56,11 @@ def test_field_names_are_unique():
 def test_each_setting_has_one_field_but_the_views_checkboxes():
     # [app] views is the one setting drawn as several fields: a checkbox per view.
     for form in every_form():
-        places = Counter((f.section, f.key) for f in form if f.kind != "check")
+        places = Counter((f.section, f.key) for f in form if (f.section, f.key) != ("app", "views"))
         assert [place for place, count in places.items() if count > 1] == []
-        assert {f.name for f in form if f.kind == "check"} == {f"view_{view}" for view in schema.VIEWS}
+        views = [f for f in form if (f.section, f.key) == ("app", "views")]
+        assert all(f.kind == "check" for f in views)
+        assert {f.name for f in views} == {f"view_{view}" for view in schema.VIEWS}
 
 
 def test_the_rows_fields_have_names_of_their_own():
