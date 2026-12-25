@@ -42,7 +42,7 @@ A Pi Zero, Zero W or Pi 1 can't run cosign: sigstore builds it for ARMv7 and lat
 Download a release's tarball, `SHA256SUMS` and its signature from the [releases page](https://github.com/acornelissen/twobells/releases), check them, then run the installer from inside. On the Pi, with [cosign](#install-cosign) installed and the version you want in the first line:
 
 ```bash
-VERSION=0.9.0
+VERSION=0.10.0
 base="https://github.com/acornelissen/twobells/releases/download/v$VERSION"
 curl -fLO "$base/twobells-$VERSION.tar.gz"
 curl -fLO "$base/SHA256SUMS"
@@ -80,7 +80,7 @@ For an HDMI screen, first set `display = "hdmi-1280x400"` (or `"hdmi-1920x440"` 
 To move to another release, run `upgrade.sh` with its version, from the folder of the release you have (or a copy of the repo):
 
 ```bash
-sudo ./deploy/pi/upgrade.sh 0.9.0
+sudo ./deploy/pi/upgrade.sh 0.10.0
 ```
 
 It needs [cosign](#install-cosign). It downloads that release's tarball, `SHA256SUMS` and its signature over https into a temporary folder, and stops unless cosign says the release workflow signed `SHA256SUMS` for that version and the tarball's SHA-256 matches it. Then it unpacks the release and runs its `deploy/pi/update.sh`, and removes the temporary folder. Options after the version go to `update.sh`, except `--no-signature-check`.
@@ -88,7 +88,7 @@ It needs [cosign](#install-cosign). It downloads that release's tarball, `SHA256
 Without cosign, `upgrade.sh` stops before downloading anything and says how to install it. On a Pi that can't run cosign, `--no-signature-check` has it check only the tarball's SHA-256, and it says so. That catches a damaged download but not a forged one, as `SHA256SUMS` comes from the same place as the tarball:
 
 ```bash
-sudo ./deploy/pi/upgrade.sh 0.9.0 --no-signature-check
+sudo ./deploy/pi/upgrade.sh 0.10.0 --no-signature-check
 ```
 
 `upgrade.sh` runs from the release you have, and the one in 0.4.3 and earlier goes on without cosign, checking the SHA-256 only. Install cosign first and it checks the signature too.
