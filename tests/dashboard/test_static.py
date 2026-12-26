@@ -1617,7 +1617,7 @@ def _bus_map(steps):
         document.body.append(h("p", { id: "map-status" }), h("p", { id: "map-where" }), h("ol", { id: "map-stops" }),
           h("button", { id: "map-centre" }), h("p", { id: "osm-credit" }), h("div", { id: "map" }));
         const { showBus, refreshMap, closeMap } = await import("./map.js");
-        const settle = () => new Promise((resolve) => setTimeout(resolve, 20));  // Leaflet goes on loading after a bus fails
+        const { loadLeaflet } = await import("./basemap.js");
         const seen = () => ({ maps, fits, status: document.getElementById("map-status").textContent,
                               stops: document.getElementById("map-stops").childNodes.length });
     """.replace("(BUS)", f"({bus})") + steps)
@@ -1632,7 +1632,7 @@ def test_a_bus_map_that_failed_to_load_is_drawn_and_fitted_with_a_later_snapshot
     found = _bus_map("""
         busy = true;
         await showBus("aff4f89451678d07");
-        await settle();
+        await loadLeaflet();  // Join the load still running after the bus request failed.
         const failed = seen();
         busy = false;
         await refreshMap();
@@ -1656,7 +1656,6 @@ def test_a_second_bus_map_that_failed_to_load_is_fitted_to_that_bus():
         closeMap();
         busy = true;
         await showBus("bbbbbbbbbbbbbbbb");
-        await settle();
         busy = false;
         await refreshMap();
         const drawn = seen();
