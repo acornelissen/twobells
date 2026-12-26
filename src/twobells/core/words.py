@@ -59,12 +59,13 @@ def status(dep: Departure) -> str:
 
 
 def span(minutes: int) -> str:
-    """A length of time, from an hour up in hours and from a day up in days, leaving out
-    any part that is none: "45 min", "1 h 5 min", "2 h", "1 d 3 h". As time.js's span."""
+    """A length of time, from an hour up in hours and from a day up in days, closed up and
+    leaving out any part that is none: "45 min", "1h 5m", "2h", "1d 3h". As time.js's span."""
+    if minutes < 60:
+        return f"{minutes} min"
     hours, mins = divmod(minutes, 60)
     days, hours = divmod(hours, 24)
-    parts = [f"{n} {unit}" for n, unit in ((days, "d"), (hours, "h"), (mins, "min")) if n]
-    return " ".join(parts) or "0 min"
+    return " ".join(f"{n}{unit}" for n, unit in ((days, "d"), (hours, "h"), (mins, "m")) if n)
 
 
 def due_in(minutes: int) -> str:
@@ -82,5 +83,5 @@ def leave_by(time: str) -> str:
 
 
 def leave_in(minutes: int) -> str:
-    """When to set off, as a countdown: "Leave in 4 min", "Leave in 1 h 5 min", or "Leave now" in the last minute."""
+    """When to set off, as a countdown: "Leave in 4 min", "Leave in 1h 5m", or "Leave now" in the last minute."""
     return "Leave now" if minutes <= 0 else f"Leave in {span(minutes)}"

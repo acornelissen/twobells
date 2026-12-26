@@ -456,7 +456,7 @@ export function stopText(row, names) {
   return str(names[stop]) || str(row.stop_name) || (stop ? `Stop ${stop}` : "");
 }
 
-// "4 min" (or "1 h 5 min") on a live countdown, "Due" in the last minute.
+// "4 min" (or "1h 5m") on a live countdown, "Due" in the last minute.
 export function dueText(ms) {
   const mins = Math.trunc(ms / 60_000);
   return mins < 1 ? "Due" : span(mins);

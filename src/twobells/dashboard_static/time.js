@@ -84,14 +84,15 @@ export function clockParts() {
 }
 
 // A length of time in whole minutes, from an hour up in hours and from a day up
-// in days, leaving out any part that is none: "45 min", "1 h 5 min", "2 h",
-// "1 d 3 h". As core/words.py's span.
+// in days, closed up and leaving out any part that is none: "45 min", "1h 5m",
+// "2h", "1d 3h". As core/words.py's span.
 export function span(minutes) {
-  const parts = [[Math.floor(minutes / 1440), "d"], [Math.floor(minutes / 60) % 24, "h"], [minutes % 60, "min"]];
-  return parts.filter(([n]) => n).map(([n, unit]) => `${n} ${unit}`).join(" ") || "0 min";
+  if (minutes < 60) return `${minutes} min`;
+  const parts = [[Math.floor(minutes / 1440), "d"], [Math.floor(minutes / 60) % 24, "h"], [minutes % 60, "m"]];
+  return parts.filter(([n]) => n).map(([n, unit]) => `${n}${unit}`).join(" ");
 }
 
-// "in 5 min", "in 1 h 5 min", "now", or "2 min ago". Whole minutes rounded
+// "in 5 min", "in 1h 5m", "now", or "2 min ago". Whole minutes rounded
 // towards zero, so "in 4 min" never promises more time than there is.
 export function relative(ms) {
   const mins = Math.trunc(ms / 60000);

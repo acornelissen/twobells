@@ -4053,10 +4053,10 @@ def test_countdowns_over_an_hour_are_split_into_days_hours_and_minutes():
           relative: [685, 1620, -65].map((m) => relative(m * min)),
         }));
     """)
-    assert found["spans"] == ["0 min", "1 min", "59 min", "1 h", "1 h 1 min", "11 h 45 min", "23 h 59 min",
-                              "1 d", "1 d 5 min", "1 d 3 h", "2 d 3 h 5 min"]
-    assert found["due"] == ["59 min", "1 h 5 min", "2 h"]
-    assert found["relative"] == ["in 11 h 25 min", "in 1 d 3 h", "1 h 5 min ago"]
+    assert found["spans"] == ["0 min", "1 min", "59 min", "1h", "1h 1m", "11h 45m", "23h 59m",
+                              "1d", "1d 5m", "1d 3h", "2d 3h 5m"]
+    assert found["due"] == ["59 min", "1h 5m", "2h"]
+    assert found["relative"] == ["in 11h 25m", "in 1d 3h", "1h 5m ago"]
 
 
 @needs_node
@@ -4078,7 +4078,7 @@ def test_the_hero_counts_seconds_only_under_two_minutes():
         }));
     """)
     assert found["words"] == [
-        ["Leave in 1 h 4 min", "Leave in 1 h 4 min"],
+        ["Leave in 1h 4m", "Leave in 1h 4m"],
         ["Leave in 6 min", "Leave in 6 min"],  # rounded down: never more time than there is
         ["Leave in 2 min", "Leave in 2 min"],
         ["Leave in 1:59", "Leave in 1 min 59 s"],

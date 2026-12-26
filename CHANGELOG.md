@@ -6,7 +6,7 @@ Notable changes to this project. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
-- Countdowns of an hour or more are split into days, hours and minutes on screens and the dashboard: "Leave in 11 h 25 min" rather than "Leave in 685 min".
+- Countdowns of an hour or more are split into days, hours and minutes on screens and the dashboard: "Leave in 11h 25m" rather than "Leave in 685 min".
 
 ## [0.10.0] - 2026-12-25
 

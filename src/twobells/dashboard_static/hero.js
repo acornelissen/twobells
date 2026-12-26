@@ -37,7 +37,7 @@ let shown = null; // { row, mode } on show, for Remind me
 let onRemind = () => {};
 
 // "Leave now" in the last minute, "Leave in 1:53" under 2 minutes, then whole
-// minutes rounded down ("Leave in 6 min", "Leave in 1 h 4 min"), so it never
+// minutes rounded down ("Leave in 6 min", "Leave in 1h 4m"), so it never
 // promises more time than there is. Returns [shown, said].
 export function leaveWords(ms) {
   if (ms <= NOW_MS) return ["Leave now", "Leave now"];
