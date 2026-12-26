@@ -1443,17 +1443,35 @@ def test_a_stream_outlasts_the_request_deadline(static_dir):
         running.close()
 
 
+def count_connections(running):
+    """A TCP connect can finish before the listener takes the client's slot."""
+    taken = threading.Semaphore(0)
+    limits = running.server.limits
+    take = limits.take
+
+    def counted(client):
+        if not take(client):
+            return False
+        taken.release()
+        return True
+
+    limits.take = counted
+    return taken
+
+
 def test_slow_clients_holding_every_connection_let_go_at_their_deadline(static_dir):
     """The audit's case: clients sending a header line now and then held every
     connection, so the health check went unanswered for as long as they kept at it."""
     running = start(static_dir, limits={"max_connections": 4, "max_per_client": 4, "request_seconds": 0.5})
     hogs = []
     try:
+        taken = count_connections(running)
         for _ in range(4):
             hog = socket.create_connection(("127.0.0.1", running.port), timeout=5)
             hog.sendall(b"GET /healthz HTTP/1.1\r\n")
             hogs.append(hog)
-        time.sleep(0.1)
+        for _ in hogs:
+            assert taken.acquire(timeout=5)
         began = time.monotonic()
         while True:
             for hog in hogs:
@@ -1558,8 +1576,9 @@ def test_a_household_behind_one_address_keeps_a_couple_of_streams_a_device():
 def test_connections_beyond_the_cap_are_closed_unanswered(static_dir):
     running = start(static_dir, limits={"max_connections": 1})
     try:
+        taken = count_connections(running)
         hog = socket.create_connection(("127.0.0.1", running.port), timeout=5)
-        time.sleep(0.1)
+        assert taken.acquire(timeout=5)
         with socket.create_connection(("127.0.0.1", running.port), timeout=5) as extra:
             extra.sendall(b"GET /healthz HTTP/1.0\r\nHost: localhost\r\n\r\n")
             with contextlib.suppress(ConnectionResetError):  # or reset: either way, no answer
@@ -2019,9 +2038,11 @@ def test_stopping_both_as_asked_is_no_failure(static_dir):
 
 def test_an_interrupt_on_the_dashboards_listener_is_no_failure_either(static_dir):
     servers = make_servers(make_app(static_dir), "127.0.0.1", 0, 0)
+    listening = threading.Event()
+    servers.settings.service_actions = listening.set
 
     def interrupted(poll_interval=0.5):
-        time.sleep(0.2)  # the settings' listener under way
+        assert listening.wait(5)
         raise KeyboardInterrupt
 
     servers.dashboard.serve_forever = interrupted

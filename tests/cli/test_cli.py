@@ -1259,11 +1259,15 @@ def test_serve_ends_in_failure_when_the_settings_listener_stops_by_itself(dashbo
         raise OSError("offline in tests")
 
     real = dashserver.DashboardServer.serve_forever
+    listening = threading.Event()
+    broke_while_listening = False
 
     def settings_break(self, poll_interval=0.5):
+        nonlocal broke_while_listening
         if self.role == "settings":
-            time.sleep(0.2)
+            broke_while_listening = listening.wait(5)
             raise OSError("broken")
+        self.service_actions = listening.set  # first pass through the dashboard's loop
         return real(self, 0.05)
 
     monkeypatch.setattr(net, "urlopen", offline)
@@ -1272,6 +1276,7 @@ def test_serve_ends_in_failure_when_the_settings_listener_stops_by_itself(dashbo
     code = main(["serve", "--config", str(dashboard_config), "--secrets", str(tmp_path / "nonexistent"),
                  "--state-dir", str(folder), "--port", "0", "--no-browser"])
     assert code == 1
+    assert broke_while_listening
     assert "The settings' listener stopped" in capsys.readouterr().err
 
 
@@ -2174,14 +2179,27 @@ def test_serve_starts_again_only_when_the_dashboard_should_start_stop_or_change(
     store = Store.open(dashboard_config, tmp_path / "none.env", state_dir=folder)
     server = FakeServer()
     watch = serve._SettingsWatch(store, install_named("docker"), server, running)
+    noticed = threading.Event()
+    changed = watch._watch.changed
+
+    def check():
+        if not changed():
+            return False
+        noticed.set()
+        return True
+
+    monkeypatch.setattr(watch._watch, "changed", check)
     watch.start()
     try:
-        time.sleep(0.05)
-        (folder / "settings.toml").write_text(saved)
-        assert server.stopped.wait(1.0 if restarts else 0.3) is restarts
-        assert watch.restart is restarts
+        pending = folder / "pending"
+        pending.write_text(saved)
+        pending.replace(folder / "settings.toml")
+        assert noticed.wait(5)
     finally:
-        watch.stop()
+        watch.stop()  # joins the watcher after it finishes handling the change
+    assert not watch.is_alive()
+    assert server.stopped.is_set() is restarts
+    assert watch.restart is restarts
 
 
 @pytest.mark.parametrize("saved, wakes", [

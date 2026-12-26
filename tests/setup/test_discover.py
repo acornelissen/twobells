@@ -971,8 +971,9 @@ def cli_config(tmp_path, monkeypatch, bods):
         looked: threading.Event
 
         def status(self):
+            status = super().status()
             self.looked.set()
-            return super().status()
+            return status
 
     def find(job, *args):
         assert job.looked.wait(5)

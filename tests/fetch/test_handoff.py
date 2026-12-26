@@ -3,7 +3,6 @@ on a Pi, through a file in the spool: written whole, read as untrusted."""
 
 import json
 import os
-import threading
 import time
 from datetime import UTC, datetime
 
@@ -329,7 +328,7 @@ def test_a_heartbeat_with_nothing_new_keeps_the_version_but_its_time(spool):
     assert without_version(mirror.current()[1]) == without_version(hub.current()[1])
 
 
-def test_wait_wakes_on_a_new_file(spool):
+def test_wait_wakes_on_a_new_file(spool, monkeypatch):
     good_file(spool)
     mirror = mirror_of(spool, every=0.01)
     mirror.start()
@@ -337,7 +336,14 @@ def test_wait_wakes_on_a_new_file(spool):
         version = mirror.current()[0]
         assert mirror.wait(version, 0.05) == version  # nothing new
         hub = published_hub("Ashton")
-        threading.Timer(0.05, lambda: SnapshotWriter(hub, spool, lambda: True).write()).start()
+        wait = mirror._changed.wait
+
+        def write_then_wait(timeout):
+            # The mirror still holds its lock, so it can only notify once we are waiting.
+            SnapshotWriter(hub, spool, lambda: True).write()
+            return wait(timeout)
+
+        monkeypatch.setattr(mirror._changed, "wait", write_then_wait)
         started = time.monotonic()
         assert mirror.wait(version, 5) == version + 1
         assert time.monotonic() - started < 4

@@ -165,6 +165,25 @@ def wait_for(check, seconds=5.0):
         time.sleep(0.01)
 
 
+def watch_steps(worker):
+    """Wait for the main loop to get past its idle check, even on a busy machine."""
+    step = worker.step
+    times = []
+
+    def watched():
+        handled = step()
+        times.append(time.monotonic())
+        return handled
+
+    worker.step = watched
+
+    def wait_for_steps(seconds=0.0):
+        after = time.monotonic() + seconds
+        wait_for(lambda: len(times) >= 2 and times[-2] >= after)
+
+    return wait_for_steps
+
+
 # Round trips.
 
 
@@ -355,10 +374,11 @@ def test_no_answer_is_said_plainly_and_the_request_withdrawn(board):
 
 
 def test_a_search_never_started_fails(board):
-    board.runner._start_wait = 0.0
+    now = [0.0]
+    board.runner.monotonic = lambda: now[0]
     job = board.runner.make_job({"A": "1800SB12341"}, PASTED, routes=False, walk_minutes={})
     job.start()
-    time.sleep(0.01)
+    now[0] += board.runner._start_wait + 1
     assert job.status()["message"] == NO_ANSWER
     assert spool_text(board.state) == ""
 
@@ -442,6 +462,7 @@ def test_a_service_told_to_stop_says_the_search_was_cancelled_at_once(board):
 
 def test_the_roads_after_the_search_are_reported_and_keep_the_service_up(board):
     board.worker._idle = 0.05
+    wait_for_steps = watch_steps(board.worker)
     job = board.runner.make_job({"A": "1800SB12341"}, "", routes=False, walk_minutes={})
     job.start()
     board.worker.step()
@@ -452,7 +473,7 @@ def test_the_roads_after_the_search_are_reported_and_keep_the_service_up(board):
     try:
         wait_for(lambda: job.status().get("roads") == {"state": "running", "done": 3, "total": 10})
         assert job.status()["state"] == "done"  # the settings can be saved now
-        time.sleep(0.3)
+        wait_for_steps(0.3)
         assert thread.is_alive()  # long past idle: it is still finding them
         fake.state["roads"].update(done=7)
         wait_for(lambda: job.status()["roads"]["done"] == 7)

@@ -12,7 +12,7 @@ from typing import ClassVar
 
 import pytest
 
-from tests.setup.test_spool import read_on_the_way_out
+from tests.setup.test_spool import read_on_the_way_out, watch_steps
 from twobells.core import files
 from twobells.core.walk import WalkTimes
 from twobells.fetch import handoff
@@ -163,7 +163,7 @@ def test_the_pollers_never_build_the_timetable_here(pi, monkeypatch):
     save(pi, ON)
     running = Running(service(pi, collector=fetch.make_collector))
     try:
-        wait_for(lambda: made)
+        wait_for(lambda: FakeCollector.made)
         assert made == [{"build_timetable": False}]
         assert FakeCollector.made[0].history is not None  # the punctuality history is kept here
     finally:
@@ -267,12 +267,14 @@ def test_a_saved_show_list_stops_fetching_what_it_leaves_out_without_a_restart(p
 ])
 def test_settings_that_dont_load_keep_the_pollers_running(pi, caplog, broken):
     save(pi, ON)
-    running = Running(service(pi))
+    found = service(pi)
+    wait_for_steps = watch_steps(found.worker)
+    running = Running(found)
     try:
         wait_for(lambda: FakeCollector.made)
         save(pi, broken)
         wait_for(lambda: "left as it was" in caplog.text)
-        time.sleep(0.05)
+        wait_for_steps()
         assert len(FakeCollector.made) == 1 and not FakeCollector.made[0].stopped
         assert running.service.hub is FakeCollector.made[0].hub
     finally:
@@ -313,13 +315,18 @@ def test_with_the_dashboard_off_it_stops_when_idle(pi):
 
 def test_with_the_dashboard_on_it_never_stops_idle(pi):
     save(pi, ON)
-    running = Running(service(pi, idle=0.05))
-    wait_for(lambda: FakeCollector.made)
-    time.sleep(0.3)
-    assert running.thread.is_alive()
-    save(pi, OFF)  # then idle, it stops of its own accord
-    running.thread.join(5)
-    assert not running.thread.is_alive() and running.code == 0 and FakeCollector.made[0].stopped
+    found = service(pi, idle=0.05)
+    wait_for_steps = watch_steps(found.worker)
+    running = Running(found)
+    try:
+        wait_for(lambda: FakeCollector.made)
+        wait_for_steps(0.3)
+        assert running.thread.is_alive()
+        save(pi, OFF)  # then idle, it stops of its own accord
+        running.thread.join(5)
+        assert not running.thread.is_alive() and running.code == 0 and FakeCollector.made[0].stopped
+    finally:
+        running.stop()
 
 
 def test_it_answers_a_waiting_request_before_stopping(pi):
@@ -361,9 +368,21 @@ def test_stopped_by_systemd_it_stops_the_pollers_and_lets_go(tmp_path, monkeypat
     def unhandled(signum, frame):
         raise Unhandled  # SIGTERM reached the test's own handler: the service didn't take it
 
+    finished = threading.Event()
+    snapshot = handoff.snapshot_path(spool.folder)
+    ready = False
+
+    def running():
+        return bool(FakeCollector.made and FakeCollector.made[0].started and snapshot.exists())
+
     def systemd():
-        wait_for(lambda: FakeCollector.made and FakeCollector.made[0].started)
-        os.kill(os.getpid(), signal.SIGTERM)
+        nonlocal ready
+        try:
+            wait_for(lambda: finished.is_set() or running())
+            ready = not finished.is_set()
+        finally:
+            if not finished.is_set():
+                os.kill(os.getpid(), signal.SIGTERM)
 
     previous = signal.signal(signal.SIGTERM, unhandled)
     thread = threading.Thread(target=systemd)
@@ -374,12 +393,14 @@ def test_stopped_by_systemd_it_stops_the_pollers_and_lets_go(tmp_path, monkeypat
                          "--state-dir", str(store.folder)]) == 0
         except Unhandled:
             pytest.fail("the fetch service didn't handle SIGTERM")
-        thread.join(5)
         assert signal.getsignal(signal.SIGTERM) is unhandled  # put back as it was
     finally:
+        finished.set()
+        thread.join()
         signal.signal(signal.SIGTERM, previous)
+    assert ready
     assert FakeCollector.made[0].stopped and lock_free(store)
-    assert handoff.snapshot_path(spool.folder).exists()  # kept, going stale: the view is still on
+    assert snapshot.exists()  # kept, going stale: the view is still on
 
 
 def test_the_bus_company_search_reads_as_much_of_each_timetable_file_as_a_pi_can(pi, monkeypatch):
