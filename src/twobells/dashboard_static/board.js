@@ -25,7 +25,7 @@
 // place and field ("train:0:time"), for the Split-flap look (flap.js).
 
 import { h, vh, patch, setText, str, num, list, obj, own, validId } from "./dom.js";
-import { hhmm, now, parseAt, relative } from "./time.js";
+import { hhmm, now, parseAt, relative, span } from "./time.js";
 import { arrivesLine, busStatusExtras, platformWord, trainNoun, tramNoun } from "./extras.js";
 import { applyFlaps, flapText } from "./flap.js";
 import { icon } from "./icons.js";
@@ -456,10 +456,10 @@ export function stopText(row, names) {
   return str(names[stop]) || str(row.stop_name) || (stop ? `Stop ${stop}` : "");
 }
 
-// "4 min" on a live countdown, "Due" in the last minute.
+// "4 min" (or "1 h 5 min") on a live countdown, "Due" in the last minute.
 export function dueText(ms) {
   const mins = Math.trunc(ms / 60_000);
-  return mins < 1 ? "Due" : `${mins} min`;
+  return mins < 1 ? "Due" : span(mins);
 }
 
 // When the bus comes. A live bus counts down in minutes, with a quiet live

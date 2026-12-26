@@ -58,9 +58,18 @@ def status(dep: Departure) -> str:
     return NO_REPORT
 
 
+def span(minutes: int) -> str:
+    """A length of time, from an hour up in hours and from a day up in days, leaving out
+    any part that is none: "45 min", "1 h 5 min", "2 h", "1 d 3 h". As time.js's span."""
+    hours, mins = divmod(minutes, 60)
+    days, hours = divmod(hours, 24)
+    parts = [f"{n} {unit}" for n, unit in ((days, "d"), (hours, "h"), (mins, "min")) if n]
+    return " ".join(parts) or "0 min"
+
+
 def due_in(minutes: int) -> str:
     """How soon a live departure is due, as a countdown sign says it: "3 min", or "Due" in its last minute."""
-    return "Due" if minutes < 1 else f"{minutes} min"
+    return "Due" if minutes < 1 else span(minutes)
 
 
 # Before a clock time to set off; on its own, the plain look's heading over its bus leave times.
@@ -73,5 +82,5 @@ def leave_by(time: str) -> str:
 
 
 def leave_in(minutes: int) -> str:
-    """When to set off, as a countdown: "Leave in 4 min", or "Leave now" in the last minute."""
-    return "Leave now" if minutes <= 0 else f"Leave in {minutes} min"
+    """When to set off, as a countdown: "Leave in 4 min", "Leave in 1 h 5 min", or "Leave now" in the last minute."""
+    return "Leave now" if minutes <= 0 else f"Leave in {span(minutes)}"

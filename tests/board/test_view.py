@@ -193,6 +193,12 @@ def test_screen_bus_rows_have_no_leave_time_alone():
     assert row.leave_at is None
 
 
+def test_screen_bus_rows_split_a_long_wait_into_hours_and_minutes():
+    walk = WalkTimes(bus={"*": 12})
+    [row] = view(buses=[bus(scheduled="07:15")], now="19:37", clock="19:37:21", walk=walk).section("bus").rows
+    assert row.leave == "Leave in 11 h 25 min"
+
+
 def test_bus_row_leave_time_stays_after_it_has_passed():
     [row] = view(buses=[bus("341", "07:20", stop="A")], now="07:16", walk=WALK).section("bus").rows
     assert row.leave == "Leave by 07:14"

@@ -22,4 +22,15 @@ def test_expected_in_full_for_screen_readers():
 def test_leave_words():
     assert words.leave_by("17:40") == "Leave by 17:40"
     assert words.leave_in(4) == "Leave in 4 min"
+    assert words.leave_in(685) == "Leave in 11 h 25 min"
     assert words.leave_in(0) == "Leave now"
+
+
+@pytest.mark.parametrize("minutes, said", [
+    (1, "1 min"), (59, "59 min"), (60, "1 h"), (61, "1 h 1 min"), (705, "11 h 45 min"), (1439, "23 h 59 min"),
+    (1440, "1 d"), (1445, "1 d 5 min"), (1620, "1 d 3 h"), (3065, "2 d 3 h 5 min"),
+])
+def test_a_countdown_over_an_hour_is_split_into_days_hours_and_minutes(minutes, said):
+    assert words.span(minutes) == said
+    assert words.due_in(minutes) == said
+    assert words.leave_in(minutes) == f"Leave in {said}"

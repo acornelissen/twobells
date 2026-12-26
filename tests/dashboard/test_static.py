@@ -4042,6 +4042,24 @@ const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 
 @needs_node
+def test_countdowns_over_an_hour_are_split_into_days_hours_and_minutes():
+    found = run_js(_boards() + """
+        import { dueText } from "./board.js";
+        import { relative, span } from "./time.js";
+        const min = 60_000;
+        console.log(JSON.stringify({
+          spans: [0, 1, 59, 60, 61, 705, 1439, 1440, 1445, 1620, 3065].map(span),
+          due: [59, 65, 120].map((m) => dueText(m * min)),
+          relative: [685, 1620, -65].map((m) => relative(m * min)),
+        }));
+    """)
+    assert found["spans"] == ["0 min", "1 min", "59 min", "1 h", "1 h 1 min", "11 h 45 min", "23 h 59 min",
+                              "1 d", "1 d 5 min", "1 d 3 h", "2 d 3 h 5 min"]
+    assert found["due"] == ["59 min", "1 h 5 min", "2 h"]
+    assert found["relative"] == ["in 11 h 25 min", "in 1 d 3 h", "1 h 5 min ago"]
+
+
+@needs_node
 def test_the_hero_counts_seconds_only_under_two_minutes():
     found = run_js(HERO + """
         import { leaveWords } from "./hero.js";
