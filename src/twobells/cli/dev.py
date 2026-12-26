@@ -5,6 +5,8 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
+import stat
 import sys
 import threading
 import webbrowser
@@ -19,12 +21,14 @@ from ..board.view import build_view, stop_names_shown
 from ..core.errors import ConfigError, redact_keys
 from ..core.model import Departure, Status, Strip, strip_key
 from ..core.net import DOWNLOAD_DEADLINE, get_bytes
+from ..core.places import bundled_stations
 from ..core.walk import WalkTimes
 from ..emulator.emulation import build_emulation
 from ..emulator.fake import DEMO_CALLING, DEMO_NOTICE, DEMO_STOP_NAMES, DEMO_TITLE, FakeWeatherSource
 from ..emulator.server import make_server
-from ..settings.config import load_env_file
+from ..settings.config import load_env_file, parse_env
 from ..settings.store import Store
+from ..sources import td
 from ..sources.bodsbus import BodsBusSource
 from ..sources.darwin import DarwinSource, TrainBoard
 from ..sources.transportapi import TransportApiBusSource
@@ -100,10 +104,84 @@ def _probe_bus(source, save_dir: str | None) -> int:
     return 1 if failed else 0
 
 
+def _td_secrets(path: str) -> dict[str, str]:
+    # Never merge a broker address from one source with credentials from another.
+    try:
+        with Path(path).open("rb") as file:
+            info = os.fstat(file.fileno())
+            if not stat.S_ISREG(info.st_mode) or (os.name == "posix" and info.st_mode & 0o077):
+                raise ConfigError("Use a private file for --secrets (chmod 600)")
+            data = file.read(65537)
+            if len(data) > 65536:
+                raise ConfigError("The probe's secrets file exceeds 64 KiB")
+            return parse_env(data.decode())
+    except (OSError, UnicodeError):
+        raise ConfigError("Cannot read the probe's --secrets file as UTF-8") from None
+
+
+def _probe_td(args) -> int:
+    if args.stop is not None or args.save is not None:
+        raise ConfigError("--stop and --save are for buses only")
+    train = open_store(args).data().get("train", {})
+    if not isinstance(train, dict):
+        raise ConfigError("Expected a [train] section")
+    stations = set()
+    for code in [train.get("crs"), train.get("filter_crs"), *(args.station or [])]:
+        if code is None or code == "":
+            continue
+        if not isinstance(code, str) or not re.fullmatch("[a-zA-Z]{3}", code):
+            raise ConfigError("Expected a three-letter station code")
+        stations.add(code.upper())
+    if not 1 <= len(stations) <= 32:
+        raise ConfigError("Give 1 to 32 stations in [train] or with --station CRS")
+    secrets = _td_secrets(args.secrets)
+    kafka = td.kafka_settings(secrets)
+    names = {code: name for name, code, *_ in bundled_stations()}
+    stage = "Network Rail CORPUS or SMART download or decoding failed"
+    try:
+        coverage = td.coverage(stations, secrets)
+        areas = set()
+        print("Network Rail data. SMART columns: area from > to event platform step-type offset")
+        for code, locations in sorted(coverage.items()):
+            print(f"{code} {names.get(code, '')}".rstrip())
+            if not locations:
+                print("  No STANOX in CORPUS")
+            for stanox, steps in sorted(locations.items()):
+                print(f"  STANOX {stanox}")
+                if not steps:
+                    print("    No matching SMART steps")
+                for step in sorted(steps):
+                    areas.add(step.area)
+                    print(f"    {step.area} {step.origin} > {step.destination} "
+                          f"{step.event} {step.platform} {step.kind} {step.offset}")
+        if not areas or not kafka:
+            print("No areas to sample" if not areas else "No RDM TD credentials, skipping live traffic")
+            return 0
+        stage = "RDM TD sample failed. Check the subscription, TLS connection and Kafka codecs"
+        print("Listening for 10 minutes across the listed areas...", flush=True)
+        sample = td.listen(areas, kafka)
+        print(f"National feed: {sample.records} records, {sample.rejected} rejected")
+        for area, traffic in sorted(sample.areas.items()):
+            print(f"{area}: {traffic.steps} steps, headcodes: {' '.join(sorted(traffic.headcodes)) or '-'}")
+        if sample.records == sample.rejected:
+            print("No usable TD records received", file=sys.stderr)
+            return 1
+        return 0
+    except ConfigError:
+        raise
+    except Exception:  # noqa: BLE001 - never echo a broker, HTTP or decoder exception
+        print(stage, file=sys.stderr)
+        return 1
+
+
 def probe_command(args) -> int:
     if args.details and args.source != "train":
         print("--details is for trains only", file=sys.stderr)
         return 2
+    if args.source == "td":
+        return _probe_td(args)
+    if args.station is not None:
+        raise ConfigError("--station is for probe td only")
     settings = load_settings(args, parse_stops(args.stop), only={args.source})
     for config in settings.board.sources:
         if config.source.name != args.source:

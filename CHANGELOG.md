@@ -4,6 +4,10 @@ Notable changes to this project. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+
+- Developers can use [`twobells probe td`](docs/commands.md#train-describer-probe) to check which signal berths cover a station and sample ten minutes of train movements with an optional Rail Data Marketplace subscription.
+
 ## [0.11.0] - 2026-12-26
 
 ### Added

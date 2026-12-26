@@ -38,6 +38,7 @@ Documentation = "https://github.com/acornelissen/twobells/blob/main/docs/user-gu
 [project.optional-dependencies]
 pi = ["inky>=2.0"]
 screen = ["pygame>=2.5"]
+td = ["kafka-python==3.0.11"]
 
 [dependency-groups]
 # The tools for working on the board (uv sync installs them; uv.lock pins them).

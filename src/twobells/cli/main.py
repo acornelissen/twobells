@@ -3,7 +3,7 @@
   twobells run      one tick; systemd runs this every minute
   twobells run --loop   keep ticking; a screen redraws every second
                           (until the board is set up, both show where to set it up)
-  twobells probe    one live call to check keys and stop codes
+  twobells probe    check keys, stop codes or train describer coverage
   twobells demo     render sample data (a Glossop morning) to a PNG, no keys needed
   twobells emulate  run the board against a browser-based panel emulator
   twobells route    print a [bus.routes] block for the screen's bus page (run on a laptop)
@@ -90,8 +90,9 @@ def _parser() -> argparse.ArgumentParser:
                      help="with --loop on a screen, log how long each second's board took to make and show")
     run.set_defaults(handler=run_command)
 
-    probe = with_config(sub.add_parser("probe", help="one live call to check keys and codes"))
-    probe.add_argument("source", choices=["train", "bus"])
+    probe = with_config(sub.add_parser("probe", help="check keys, codes or train describer coverage"))
+    probe.add_argument("source", choices=["train", "bus", "td"])
+    probe.add_argument("--station", action="append", metavar="CRS", help="extra station for probe td (repeatable)")
     probe.add_argument(
         "--stop", action="append", metavar="LABEL=ATCO", help="bus stop(s) to probe instead of config"
     )
