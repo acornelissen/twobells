@@ -581,7 +581,6 @@ globalThis.fetch = (url) => {
 };
 const $ = (id) => document.getElementById(id);
 const click = (id) => { for (const [type, fn] of $(id).listeners) if (type === "click") fn({ currentTarget: $(id) }); };
-const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 const { followRoads, setUpRoads } = await import("./roads.js");
 setUpRoads();
 """
@@ -611,7 +610,7 @@ def test_waiting_for_the_roads_follows_them_to_the_end_saying_so_now_and_then():
                         value: $("roads-progress").value };
         click("roads-wait");
         const outcome = await pending;
-        await sleep(120);
+        await new Promise(resolve => process.once("beforeExit", resolve));  // all announcements delivered
         console.log(JSON.stringify({ outcome, shown, said, asked, wait: $("roads-wait").getAttribute("aria-disabled"),
                                      box: $("roads-box").hidden, count: $("roads-count").textContent,
                                      max: $("roads-progress").max, value: $("roads-progress").value }));
@@ -633,14 +632,15 @@ def test_waiting_for_the_roads_follows_them_to_the_end_saying_so_now_and_then():
 @needs_node
 def test_carrying_on_leaves_the_roads_to_finish_on_their_own_at_once():
     found = run_roads([_roads("running", 10)], """
-        // Done before the first poll is due; node waits out that timer before it exits, so it is short.
-        const start = Date.now();
+        // Carry on must resolve even when the first poll timer never fires.
+        import { mock } from "node:test";
+        mock.timers.enable({ apis: ["setTimeout"] });
         const pending = followRoads({ ...statuses[0] }, 500);
         click("roads-on");
         const outcome = await pending;
-        console.log(JSON.stringify({ outcome, asked, quick: Date.now() - start < 500, box: $("roads-box").hidden }));
+        console.log(JSON.stringify({ outcome, asked, box: $("roads-box").hidden }));
     """)
-    assert found == {"outcome": "carried", "asked": 0, "quick": True, "box": True}
+    assert found == {"outcome": "carried", "asked": 0, "box": True}
 
 
 @needs_node
@@ -768,7 +768,7 @@ globalThis.window = {
 const guarded = () => windowListeners.some(([type]) => type === "beforeunload");
 const answers = ANSWERS;
 const sent = [];
-globalThis.fetch = async (url, init) => {
+const reply = async (url, init) => {
   const name = url.replace(/^api\\//, "");
   if (init && init.body) sent.push([name, JSON.parse(init.body)]);
   const body = name === "session" ? { csrf: "token" } : answers[name];
@@ -778,7 +778,20 @@ globalThis.fetch = async (url, init) => {
 };
 const $ = (id) => document.getElementById(id);
 const click = (id) => { for (const [type, fn] of $(id).listeners) if (type === "click") fn({ currentTarget: $(id) }); };
-const settle = () => new Promise((resolve) => { setTimeout(resolve, 100); });
+// Wait for the fake API and the promise callbacks that may ask it another question.
+// A test can still hold a request outside this stub, or leave a poll timer running.
+const pending = new Set();
+globalThis.fetch = (url, init) => {
+  const request = reply(url, init);
+  pending.add(request);
+  return request.finally(() => pending.delete(request));
+};
+const settle = async () => {
+  do {
+    await Promise.all(pending);
+    await new Promise(setImmediate);
+  } while (pending.size);
+};
 const shown = () => [...document.querySelectorAll("section")].filter((s) => !s.hidden).map((s) => s.id);
 const progress = () => $("progress").children.filter((li) => !li.hidden).map((li) => li.dataset.step);
 const back = (step) => {
@@ -1937,6 +1950,9 @@ def test_a_save_that_finishes_before_the_undo_of_a_back_lands_leaves_the_next_ba
 
 
 REFUSED_FORWARD = TO_STOPS + """
+    // The browser and the fallback timer are both under the test's control.
+    import { mock } from "node:test";
+    mock.timers.enable({ apis: ["setTimeout"] });
     window.history.back();
     $("station-none").checked = false;
     $("station-GLO").checked = true;
@@ -2010,7 +2026,8 @@ def test_next_pressed_while_an_undo_the_browser_drops_is_on_its_way_still_moves_
         click("station-next");
         await settle();
         const held = shown();
-        await new Promise((resolve) => { setTimeout(resolve, 1000); });
+        mock.timers.tick(1000);
+        await settle();
         console.log(JSON.stringify({ held, shown: shown(), entry: pages[at], focus: document.activeElement.id }));
     """, trams=None)
     # Next waits a moment for the undo, then moves on without it, to the entry the browser is given.
@@ -2230,7 +2247,8 @@ for (const id of ["live", "alert"]) {
 const addCode = async (code) => {
   $("stops-code").value = code;
   for (const [type, fn] of $("stops-find").listeners) if (type === "submit") await fn({ preventDefault() {} });
-  await settle();
+  // Let the live region timers finish, including when there was nothing to announce.
+  await new Promise(resolve => process.once("beforeExit", () => setImmediate(resolve)));
 };
 const rows = () => [...$("stops-list").querySelectorAll('input[type="checkbox"]')].map((box) => [box.value, box.checked]);
 """

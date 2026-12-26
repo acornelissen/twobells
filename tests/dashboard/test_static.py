@@ -1557,8 +1557,7 @@ def test_the_area_map_keeps_the_focus_and_the_open_popup_across_snapshots():
         const { setUpArea, renderArea } = await import("./area.js");
         setUpArea();
         const opener = document.getElementById("area-open");
-        opener.listeners.find(([type]) => type === "click")[1]({ currentTarget: opener });
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await opener.listeners.find(([type]) => type === "click")[1]({ currentTarget: opener });
         const buttons = () => document.getElementById("area-vehicles").querySelectorAll("button");
         const second = buttons()[1];
         second.focus();
@@ -1747,9 +1746,17 @@ def test_a_row_link_keeps_the_focus_across_a_redraw():
     assert found == [True, True]
 
 
+# Run the announcements due now without sleeping or advancing to later reminders.
+ANNOUNCEMENT_TIMERS = """
+import { mock } from "node:test";
+mock.timers.enable({ apis: ["setTimeout"] });
+const runDue = () => mock.timers.tick(0);
+"""
+
+
 @needs_node
 def test_new_disruption_on_your_journeys_is_announced_once():
-    found = run_js("""
+    found = run_js(ANNOUNCEMENT_TIMERS + """
         import { noteSnapshot } from "./live.js";
         const live = document.createElement("div");
         live.setAttribute("id", "live");
@@ -1761,15 +1768,14 @@ def test_new_disruption_on_your_journeys_is_announced_once():
           periods: [{ from_at: "2026-01-01T00:00:00+00:00", to_at: null }],
         });
         const snapshot = (...items) => ({ generated_at: "2026-10-10T07:00:00+01:00", disruptions: { status: {}, items } });
-        const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
         // What is in force when the page opens, and on your line only, is never spoken.
         noteSnapshot(snapshot(item("aaaaaaaaaaaaaaaa", "your_stop")), new Map());
         noteSnapshot(snapshot(item("aaaaaaaaaaaaaaaa", "your_stop"), item("bbbbbbbbbbbbbbbb", "line")), new Map());
-        await wait();
+        runDue();
         const quiet = live.textContent;
         const both = snapshot(item("aaaaaaaaaaaaaaaa", "your_stop"), item("cccccccccccccccc", "nearby"));
         noteSnapshot(both, new Map());
-        await wait();
+        runDue();
         const spokenOnce = live.textContent;
         // The same again, snapshot after snapshot: nothing more is queued.
         let queued = 0;
@@ -1830,7 +1836,7 @@ def test_a_closed_ticket_office_is_station_information_not_disruption():
 
 @needs_node
 def test_station_information_is_never_announced():
-    found = run_js("""
+    found = run_js(ANNOUNCEMENT_TIMERS + """
         import { noteSnapshot } from "./live.js";
         const live = document.createElement("div");
         live.setAttribute("id", "live");
@@ -1842,14 +1848,14 @@ def test_station_information_is_never_announced():
           { text: "The ticket office is currently closed at this station.", category: null, severity: null,
             kind: "station" },
         ]), new Map());
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        runDue();
         const quiet = live.textContent;
         noteSnapshot(snapshot([
           { text: "The ticket office is currently closed at this station.", kind: "station" },
           { text: "Trains may be cancelled between Glossop and Hadfield.", category: "train", severity: "major",
             kind: "service" },
         ]), new Map());
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        runDue();
         console.log(JSON.stringify([quiet, live.textContent]));
     """)
     assert found == ["", "New disruption: Trains may be cancelled between Glossop and Hadfield."]
@@ -3622,7 +3628,7 @@ def test_the_sheet_says_a_changed_platform_the_usual_one_and_the_via():
 
 @needs_node
 def test_a_changed_platform_is_announced_once():
-    found = run_js("""
+    found = run_js(ANNOUNCEMENT_TIMERS + """
         import { noteSnapshot } from "./live.js";
         const live = document.createElement("div");
         live.setAttribute("id", "live");
@@ -3634,12 +3640,11 @@ def test_a_changed_platform_is_announced_once():
           platform, platform_changed: changed, ...extra,
         });
         const rows = (...list) => new Map(list.map((r) => [r.id, { row: r, mode: "train" }]));
-        const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
         // Changed already when the page opens: not spoken, nor ever after.
         noteSnapshot(snapshot, rows(row("a", "1", false), row("c", "3", true)));
         noteSnapshot(snapshot, rows(row("a", "2", true), row("c", "3", true),
                                     row("d", "4", true, { scheduled: "07:42" })));
-        await wait();
+        runDue();
         const spokenOnce = live.textContent;
         // The same again, snapshot after snapshot: nothing more is queued.
         let queued = 0;
@@ -3664,7 +3669,7 @@ def test_a_changed_platform_is_announced_once():
 
 @needs_node
 def test_a_cancelled_train_s_platform_is_never_announced():
-    found = run_js("""
+    found = run_js(ANNOUNCEMENT_TIMERS + """
         import { noteSnapshot } from "./live.js";
         const live = document.createElement("div");
         live.setAttribute("id", "live");
@@ -3678,7 +3683,7 @@ def test_a_cancelled_train_s_platform_is_never_announced():
         noteSnapshot(snapshot, rows(row("on_time", "1", false)));
         // An older server, or a stale mark: cancelled on another platform is still only cancelled.
         noteSnapshot(snapshot, rows(row("cancelled", "2", true)));
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        runDue();
         console.log(JSON.stringify(live.textContent));
     """)
     assert found == "The 07:12 train to Manchester Piccadilly is now cancelled."
@@ -4037,7 +4042,6 @@ const $ = (name) => document.getElementById(name);
 const shown = (el) => (el.nodeType === 3 ? el.nodeValue
   : (el.getAttribute("class") || "").split(" ").includes("vh") ? "" : el.childNodes.map(shown).join(""));
 const said = (el) => spoken(el).replace(/\\s+/g, " ").trim();
-const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
 """
 
 
@@ -4244,23 +4248,23 @@ def test_a_bus_that_may_not_be_running_gives_way_to_a_live_one_soon_after():
 
 @needs_node
 def test_the_hero_announces_a_new_departure_once_it_holds_and_never_the_countdown():
-    found = run_js(HERO + """
+    found = run_js(ANNOUNCEMENT_TIMERS + HERO + """
         const map = rows(bus(1, "07:10", "07:05"), train(2, "07:20", "07:08"));
         draw(map);  // the first draw only notes what was there
         for (const time of ["07:01:00", "07:02:00", "07:04:30", "07:06:59"]) { clock(time); draw(map); }
-        await wait();
+        runDue();
         const ticking = [...announced];
         clock("07:07:01");  // the bus's "Go now" is over: the train is next
         draw(map);
         clock("07:07:20");
         draw(map);
-        await wait();
+        runDue();
         const early = [...announced];
         clock("07:07:31");  // it has held for 30 s
         draw(map);
         clock("07:07:40");
         draw(map);
-        await wait();
+        runDue();
         console.log(JSON.stringify({ ticking, early, after: announced, region: live.textContent,
                                      hero: said($("leave-what")) }));
     """)
@@ -4275,7 +4279,7 @@ def test_the_hero_announces_a_new_departure_once_it_holds_and_never_the_countdow
 def test_the_hero_never_announces_a_departure_that_flips_back():
     # A bus whose tracker comes and goes gives way to a live one and takes the
     # place back, snapshot after snapshot: only a change that holds is spoken.
-    found = run_js(HERO + """
+    found = run_js(ANNOUNCEMENT_TIMERS + HERO + """
         const timers = [];
         const realTimeout = globalThis.setTimeout;
         const ghostly = (ghost) => rows(bus(1, "07:40", "07:35", { ghost }), bus(2, "07:42", "07:37", { live: true }));
@@ -4288,12 +4292,12 @@ def test_the_hero_never_announces_a_departure_that_flips_back():
           draw(ghostly(s % 20 === 10));
           flips.push(pointsAt());
         }
-        await wait();
+        runDue();
         const flipping = [...announced];
         // The live bus holds for 30 s: said once.
         clock("07:02:00"); draw(ghostly(true));
         clock("07:02:31"); draw(ghostly(true));
-        await wait();
+        runDue();
         const held = [...announced];
         // The first bus comes back and holds, but its words wait their turn
         // behind the last; the live bus is back before they are spoken.
@@ -4304,7 +4308,7 @@ def test_the_hero_never_announces_a_departure_that_flips_back():
         clock("07:03:40"); draw(ghostly(true));
         for (const fn of timers) fn();
         globalThis.setTimeout = realTimeout;
-        await wait();
+        runDue();
         console.log(JSON.stringify({ flips, flipping, held, waiting, after: announced }));
     """)
     assert found["flips"] == ["07:42", "07:40"] * 4 + ["07:42"]
@@ -5334,7 +5338,7 @@ def test_the_chime_is_three_rising_tones_of_our_own():
 
 
 # A fake speech synthesis that records what it is asked to say.
-FAKE_SPEECH = """
+FAKE_SPEECH = ANNOUNCEMENT_TIMERS + """
 const spokenWords = [];
 globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
 globalThis.speechSynthesis = {
@@ -5342,7 +5346,6 @@ globalThis.speechSynthesis = {
   speak(u) { spokenWords.push(u); },
   cancel() { this.cancelled = (this.cancelled || 0) + 1; },
 };
-const settle = () => new Promise((done) => setTimeout(done, 5));
 const finishSpeaking = () => spokenWords.filter((u) => u.onend).forEach((u) => u.onend());
 """
 
@@ -5358,13 +5361,13 @@ def test_a_train_s_sheet_announces_it_with_its_words_shown_and_can_stop():
         openTrain({ ...train(null), announce: [{ kind: "next", text }] });
         const shown = state();
         click();
-        await settle();
+        runDue();
         const speaking = state();
         const utterances = spokenWords.filter((u) => u.text).map((u) => [u.text, u.lang, u.voice?.name]);
         finishSpeaking();
         const after = state();
         click();
-        await settle();
+        runDue();
         click();  // stop
         const stopped = [...state(), speechSynthesis.cancelled > 0];
         openTrain({ ...train(null), announce: [] });
@@ -5405,20 +5408,20 @@ def test_a_wall_tablet_speaks_only_once_tapped_and_never_in_a_quiet_window():
         startAnnouncements();
         const asking = [pa.hidden, note.textContent, note.hidden ?? false];
         tickAnnouncements({ quiet: false }, rows, T0);
-        await settle();
+        runDue();
         const before = said();
         listeners.find(([type]) => type === "click")[1]();
         const tapped = [note.hidden, listeners.length];
         tickAnnouncements({ quiet: true }, rows, T0);
-        await settle();
+        runDue();
         const quiet = said();
         tickAnnouncements({ quiet: false }, rows, T0);
-        await settle();
+        runDue();
         const shown = [words.hidden, words.textContent];
         const first = said();
         finishSpeaking();
         tickAnnouncements({ quiet: false }, rows, T0 + 1000);
-        await settle();
+        runDue();
         console.log(JSON.stringify({ asking, before, tapped, quiet, shown, spoken: first, once: said(),
                                      cleared: words.hidden }));
     """)
@@ -5510,11 +5513,11 @@ def test_the_last_buses_are_left_out_when_the_settings_say():
 
 @needs_node
 def test_the_hero_is_left_out_and_never_announced_when_the_settings_say():
-    found = run_js(_hiding("next_to_catch") + HERO + """
+    found = run_js(ANNOUNCEMENT_TIMERS + _hiding("next_to_catch") + HERO + """
         draw(rows(bus(1, "07:20", "07:15")));
         clock("07:01:00");
         draw(rows(train(2, "07:10", "06:58"), bus(1, "07:20", "07:15")));
-        await wait();
+        runDue();
         console.log(JSON.stringify({ hidden: hero.hidden, time: $("leave-time").textContent,
                                      remind: $("leave-remind").hidden, announced: announced.filter(Boolean) }));
     """)
@@ -5587,7 +5590,7 @@ def test_the_weather_is_left_out_when_the_settings_say():
 
 @needs_node
 def test_disruption_is_left_out_drawn_linked_and_spoken_when_the_settings_say():
-    found = run_js(_hiding("disruptions") + DISRUPTION_PAGE + """
+    found = run_js(ANNOUNCEMENT_TIMERS + _hiding("disruptions") + DISRUPTION_PAGE + """
         import { noteSnapshot } from "./live.js";
         const live = h("div", { id: "live" });
         document.body.append(live);
@@ -5603,7 +5606,7 @@ def test_disruption_is_left_out_drawn_linked_and_spoken_when_the_settings_say():
         markBusRows(snapshot, rowsById);
         noteSnapshot(at({ disruptions: { status: {}, items: [] } }), new Map());
         noteSnapshot(snapshot, new Map());
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        runDue();
         console.log(JSON.stringify({ section: $("disruptions").hidden, links: byClass(table, "dis-mark").length,
                                      spoken: live.textContent }));
     """)
@@ -5691,7 +5694,7 @@ def test_a_wall_tablet_says_nothing_nor_asks_for_a_tap_when_the_settings_leave_a
         startAnnouncements();
         listeners.find(([type]) => type === "click")[1]();
         tickAnnouncements({ quiet: false }, rows, T0);
-        await settle();
+        runDue();
         console.log(JSON.stringify({ hidden: pa.hidden, said: spokenWords.filter((u) => u.text).length }));
     """)
     assert found == {"hidden": True, "said": 0}
