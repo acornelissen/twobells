@@ -1,7 +1,7 @@
+import fcntl
 import os
 import stat
 import threading
-import time
 import tomllib
 
 import pytest
@@ -197,21 +197,26 @@ def test_a_target_with_no_folder_saves_nothing(board):
         save_to(Target(lambda: read_base(config), lambda base: None, settings_from), CHANGES, {}, ENV)
 
 
-def test_saves_at_once_each_keep_the_others_changes(board):
+def test_saves_at_once_each_keep_the_others_changes(board, monkeypatch):
     # The threaded web server, the wizard and the CLI may save together: the
     # second waits for the first, so neither change nor key is lost.
     config, state = board
-    calls, second_in = [], threading.Event()
-    count = threading.Lock()
+    first_in, contended = threading.Event(), threading.Event()
+    flock = fcntl.flock
+
+    def lock(fd, operation):
+        if first_in.is_set():
+            try:
+                return flock(fd, operation | fcntl.LOCK_NB)
+            except BlockingIOError:
+                contended.set()
+        return flock(fd, operation)
+
+    monkeypatch.setattr(fcntl, "flock", lock)
 
     def check(data, env):
-        with count:
-            calls.append(None)
-            first = len(calls) == 1
-        if first:
-            second_in.wait(0.5)  # without a lock the second reads the same old overlay meanwhile
-        else:
-            second_in.set()
+        first_in.set()
+        assert contended.wait(5)
 
     target = Target(lambda: read_base(config), lambda base: state, check)
     saves = [({"train": {"rows": 2}}, {"BODS_API_KEY": "first-key"}),
@@ -225,12 +230,12 @@ def test_saves_at_once_each_keep_the_others_changes(board):
             errors.append(error)
 
     threads = [threading.Thread(target=save, args=args) for args in saves]
-    for thread in threads:
-        thread.start()
-        time.sleep(0.05)  # the first starts first
+    threads[0].start()
+    assert first_in.wait(5)
+    threads[1].start()
     for thread in threads:
         thread.join()
-    assert errors == []
+    assert contended.is_set() and errors == []
     saved = tomllib.loads((state / "settings.toml").read_text())
     assert saved["train"]["rows"] == 2 and saved["bus"]["rows"] == 3
     assert (state / "secrets.env").read_text().splitlines() == ["BODS_API_KEY=first-key", "RDM_API_KEY=second-key"]

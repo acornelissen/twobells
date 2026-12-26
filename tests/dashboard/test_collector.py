@@ -1,6 +1,8 @@
 import json
 import sqlite3
+import threading
 import time
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from urllib.error import HTTPError
 from zoneinfo import ZoneInfo
@@ -741,9 +743,9 @@ def test_with_the_timetable_set_aside_the_bus_poller_holds_none_of_it_and_reads_
     assert buses["rows"] and buses["timetable"]["state"] == "ready"
 
 
-def test_setting_the_timetable_aside_waits_for_a_bus_poll_under_way_and_lets_go_of_what_it_found(tmp_path):
-    import threading
-
+def test_setting_the_timetable_aside_waits_for_a_bus_poll_under_way_and_lets_go_of_what_it_found(
+    tmp_path, monkeypatch,
+):
     setup = Setup(tmp_path)
     started, release = threading.Event(), threading.Event()
     fetch_live = setup.buses.fetch_live
@@ -757,14 +759,27 @@ def test_setting_the_timetable_aside_waits_for_a_bus_poll_under_way_and_lets_go_
     poll = threading.Thread(target=setup.collector.poll_buses)
     poll.start()
     assert started.wait(5)
+    bus_lock = setup.collector._bus_lock
+    waiting = threading.Event()
+
+    @contextmanager
+    def observed_lock():
+        assert bus_lock.locked()
+        waiting.set()
+        with bus_lock:
+            yield
+
+    monkeypatch.setattr(setup.collector, "_bus_lock", observed_lock())
     aside = threading.Thread(target=setup.collector.set_timetable_aside, args=(True,))
     aside.start()
-    aside.join(0.2)
-    assert aside.is_alive()  # waiting for the poll
-    release.set()
+    try:
+        assert waiting.wait(5)
+        assert aside.is_alive()  # waiting for the poll
+    finally:
+        release.set()
     poll.join(5)
     aside.join(5)
-    assert not aside.is_alive()
+    assert not poll.is_alive() and not aside.is_alive()
     assert setup.snapshot()["buses"]["rows"] == [] and setup.buses.let_go_calls == 1
 
 
@@ -964,7 +979,16 @@ def test_quiet_windows_come_from_the_options(tmp_path):
 # Running
 
 
-def test_start_stop_and_health(tmp_path):
+def test_start_stop_and_health(tmp_path, monkeypatch):
+    # A poller's first publish would reset the snapshot age while we advance the clock.
+    release = threading.Event()
+    step = Poller.step
+
+    def after_health_check(poller):
+        assert release.wait(5)
+        return step(poller)
+
+    monkeypatch.setattr(Poller, "step", after_health_check)
     setup = Setup(tmp_path)
     collector = setup.collector
     assert not collector.healthy()  # not started
@@ -976,6 +1000,7 @@ def test_start_stop_and_health(tmp_path):
         setup.hub.refresh()
         assert collector.healthy()
     finally:
+        release.set()
         started = time.monotonic()
         assert collector.stop(timeout=3)
         assert time.monotonic() - started < 3
@@ -1332,8 +1357,6 @@ def test_without_a_rail_key_the_trains_say_why_and_nothing_polls_them(tmp_path):
 
 @pytest.mark.parametrize("watch_only", [False, True])
 def test_a_blocked_lookup_never_holds_up_the_next_train_board(tmp_path, watch_only):
-    import threading
-
     options = DashboardOptions(train_interval_seconds=0.02,
                                show=frozenset({"performance"} if watch_only else {"where", "performance"}))
     setup, history, collector = watching(tmp_path, options=options)
@@ -1387,8 +1410,6 @@ def test_a_blocked_lookup_never_holds_up_the_next_train_board(tmp_path, watch_on
 
 
 def test_late_positions_publish_only_the_latest_board(tmp_path):
-    import threading
-
     setup = Setup(tmp_path, now=TONIGHT, details=True, options=DashboardOptions(train_interval_seconds=0.02))
     started, release, updated = threading.Event(), threading.Event(), threading.Event()
     fetch, details = setup.trains.fetch_board, setup.details.details

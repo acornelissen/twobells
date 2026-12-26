@@ -1136,22 +1136,36 @@ def test_wait_returns_at_once_for_an_older_version():
     assert h.wait(FIRST, 5) == FIRST + 1
 
 
-def test_wait_wakes_on_a_publish():
+def on_wait(h, action, monkeypatch):
+    # The hub still holds the lock here, so the action can only run once wait releases it.
+    wait = h._changed.wait
+    thread = threading.Thread(target=action)
+
+    def wake(timeout):
+        if thread.ident is None:
+            thread.start()
+        return wait(timeout)
+
+    monkeypatch.setattr(h._changed, "wait", wake)
+    return thread
+
+
+def test_wait_wakes_on_a_publish(monkeypatch):
     h = hub()
-    timer = threading.Timer(0.05, lambda: h.publish("weather", {"rain": None}))
-    timer.start()
+    publisher = on_wait(h, lambda: h.publish("weather", {"rain": None}), monkeypatch)
     started = time.monotonic()
     assert h.wait(FIRST, 5) == FIRST + 1
     assert time.monotonic() - started < 2
-    timer.join()
+    publisher.join()
 
 
-def test_close_wakes_waiters():
+def test_close_wakes_waiters(monkeypatch):
     h = hub()
-    threading.Timer(0.05, h.close).start()
+    closer = on_wait(h, h.close, monkeypatch)
     started = time.monotonic()
     assert h.wait(FIRST, 5) == FIRST
     assert time.monotonic() - started < 2 and h.closed
+    closer.join()
 
 
 def test_lookups_last_for_the_current_and_previous_snapshot_only():

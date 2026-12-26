@@ -68,19 +68,26 @@ def test_take_gives_none_at_its_time_and_the_board_once_it_is_made():
         ahead.stop()
 
 
-def test_stop_waits_for_the_board_being_made_so_the_state_is_the_callers_again():
+def test_stop_waits_for_the_board_being_made_so_the_state_is_the_callers_again(monkeypatch):
     state = {}
-    started = threading.Event()
+    started, joining = threading.Event(), threading.Event()
 
     def make(now, prime):
         started.set()
-        time.sleep(0.05)
+        assert joining.wait(5)
         state["made"] = now
         return a_tick(now)
 
     ahead = Ahead(make)
+    join = ahead._thread.join
+
+    def finish_and_join():
+        joining.set()
+        join()
+
+    monkeypatch.setattr(ahead._thread, "join", finish_and_join)
     ahead.ask(T0)
-    started.wait(5)
+    assert started.wait(5)
     ahead.stop()
     assert state == {"made": T0}
     assert not ahead._thread.is_alive()
