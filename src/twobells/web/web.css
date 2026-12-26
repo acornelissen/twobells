@@ -131,6 +131,12 @@ a { color: var(--accent); text-underline-offset: 0.15em; }
 /* The header: the way back to the dashboard, the page's name, signing out. */
 .top { margin-bottom: var(--s-4); }
 .to-dashboard { margin: 0 0 var(--s-2); }
+/* Give links between settings pages a full target even on a single line. */
+.to-dashboard a, .keys p > a, .stops + a, p.lead > a {
+  display: inline-block;
+  min-height: 1.5rem;
+  max-width: 100%;
+}
 .bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s-3) var(--s-4);
   margin-bottom: var(--s-5); }
 .top .bar { margin-bottom: 0; }

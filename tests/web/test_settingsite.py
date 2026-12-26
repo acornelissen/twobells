@@ -2816,6 +2816,13 @@ WEB_CSS = ROOT / "src" / "twobells" / "web" / "web.css"
 DASHBOARD_STATIC = ROOT / "src" / "twobells" / "dashboard_static"
 
 
+def test_settings_navigation_links_have_at_least_a_24px_target():
+    css = WEB_CSS.read_text(encoding="utf-8")
+    for selector in (".to-dashboard a", ".keys p > a", ".stops + a", "p.lead > a"):
+        rule = re.search(re.escape(selector) + r"[^{]*\{([^}]+)\}", css)
+        assert rule and "display: inline-block" in rule[1] and "min-height: 1.5rem" in rule[1]
+
+
 def _palette(path, name):
     css = path.read_text(encoding="utf-8")
     match = re.search(r"/\* theme: %s \*/[^{]*\{(?:[^{}]*\{)?([^{}]*)\}" % name, css)
