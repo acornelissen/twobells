@@ -153,7 +153,7 @@ def test_fake_buses_say_where_each_tracked_bus_is():
     strips = source.live_strips()
     assert set(strips) < set(departures)
     assert all(departures[key].status is not Status.UNKNOWN for key in strips)  # no tracker, no position
-    next_bus = strips[("bus", "393", "B", "07:08")]  # two minutes away, two minutes a stop
+    next_bus = strips[("bus", "393", "B", "07:08", "")]  # two minutes away, two minutes a stop
     assert (next_bus.where, next_bus.at, next_bus.yours) == ("1 stop away", 4.0, 5)
 
 

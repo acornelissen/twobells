@@ -2,7 +2,7 @@
 // the in-page alerts they fire.
 
 import { $, h, setText, store, str, num, obj, validId } from "./dom.js";
-import { hhmm, now, parseAt } from "./time.js";
+import { bookedText, hhmm, now, parseAt } from "./time.js";
 import { trainNoun, tramNoun } from "./extras.js";
 
 const KEY = "dashboard.alerts";
@@ -97,7 +97,7 @@ export function remindNote() {
 // (or "replacement bus"), plus ", platform 1" or " from Henry Street (Stop A)"
 // when `where` is set.
 export function describe(row, mode, where = true) {
-  const scheduled = str(row.scheduled);
+  const scheduled = bookedText(row);
   const dest = str(row.destination);
   if (mode === "bus") {
     const stop = str(row.stop_name) || (str(row.stop) ? `Stop ${str(row.stop)}` : "");

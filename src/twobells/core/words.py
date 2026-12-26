@@ -4,6 +4,8 @@ of UK station boards: "On time", "Exp 17:54", "Delayed", "Cancelled", "No report
 
 from __future__ import annotations
 
+from datetime import date
+
 from .model import Departure, Status
 
 ON_TIME = "On time"
@@ -73,8 +75,17 @@ def due_in(minutes: int) -> str:
     return "Due" if minutes < 1 else span(minutes)
 
 
+# By date.weekday(), in English whatever the locale.
+WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+
 # Before a clock time to set off; on its own, the plain look's heading over its bus leave times.
 LEAVE_BY = "Leave by"
+
+
+def on_day(day: date, text: str) -> str:
+    """A time too far off to say which day it is alone, with its weekday: "Mon 07:15"."""
+    return f"{WEEKDAYS[day.weekday()]} {text}"
 
 
 def leave_by(time: str) -> str:

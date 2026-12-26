@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import asdict, fields
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from ..core import files
@@ -41,6 +41,10 @@ _STOP_LISTS = ("calling_stops", "skipped_stops")
 def departure_to_dict(dep: Departure) -> dict:
     data = asdict(dep)
     data["status"] = dep.status.value
+    if dep.day is None:
+        del data["day"]  # as it was before days were kept
+    else:
+        data["day"] = dep.day.isoformat()
     for name in SPOKEN:
         if not data[name]:
             del data[name]
@@ -54,7 +58,8 @@ def departure_from_dict(data: dict) -> Departure:
     if not isinstance(data, dict):
         raise TypeError("a saved departure is not an object")
     lists = {name: tuple(data[name]) for name in _STOP_LISTS if isinstance(data.get(name), list)}
-    return Departure(**{**data, **lists, "status": Status(data["status"])})
+    day = date.fromisoformat(data["day"]) if data.get("day") is not None else None
+    return Departure(**{**data, **lists, "status": Status(data["status"]), "day": day})
 
 
 def departures_from_dicts(items: list) -> list[Departure]:

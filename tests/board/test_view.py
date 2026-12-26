@@ -1,4 +1,5 @@
 import dataclasses
+from datetime import date
 
 import pytest
 
@@ -682,3 +683,42 @@ def test_a_live_row_leaves_out_its_platform_when_the_board_does():
 def test_a_mode_s_section_can_have_its_own_heading_and_empty_words():
     section = tram_view([], labels={"metro": ("Underground", "No trains")}).section("metro")
     assert (section.label, section.empty_text) == ("Underground", "No trains")
+
+
+# Departures days ahead, from the timetables: each has its day.
+
+SATURDAY = date(2026, 12, 26)
+
+
+def far_bus(day, scheduled="07:15"):
+    return Departure("bus", "237", "Ashton", scheduled, None, Status.UNKNOWN, stop="A", day=day)
+
+
+def test_a_bus_days_ahead_says_its_weekday_and_counts_down_in_days():
+    monday = far_bus(date(2026, 12, 28))
+    walk = WalkTimes(bus={"*": 12})
+    [row] = view(buses=[monday], now="19:37", today=SATURDAY, clock="19:37:21", walk=walk).section("bus").rows
+    assert (row.right, row.leave) == ("Mon 07:15 sch", "Leave in 1d 11h 25m")
+    [row] = view(buses=[monday], now="19:37", today=SATURDAY, walk=walk).section("bus").rows
+    assert (row.right, row.leave, row.leave_at) == ("Mon 07:15 sch", "Leave by 07:03", "07:03")
+
+
+@pytest.mark.parametrize("now, right", [("19:14", "Sun 07:15 sch"), ("19:15", "07:15 sch"), ("23:50", "07:15 sch")])
+def test_the_weekday_shows_only_more_than_twelve_hours_ahead(now, right):
+    [row] = view(buses=[far_bus(date(2026, 12, 27))], now=now, today=SATURDAY).section("bus").rows
+    assert row.right == right
+
+
+def test_a_bus_at_an_earlier_time_on_a_later_day_has_not_gone():
+    # 18:00 the day after tomorrow: by the clock alone, an hour and a half ago.
+    rows = view(buses=[far_bus(date(2026, 12, 28), "18:00")], now="19:30", today=SATURDAY).section("bus").rows
+    assert [row.right for row in rows] == ["Mon 18:00 sch"]
+
+
+def test_a_tram_days_ahead_has_its_weekday_in_the_column_of_times():
+    monday = dataclasses.replace(tram("07:14"), day=date(2026, 12, 28))
+    section = tram_view([monday], now="19:37", today=SATURDAY, clock="19:37:00", walk=WalkTimes(metro={"*": 4}),
+                        wording=SIGN).section("metro")
+    [row] = section.rows
+    assert (row.left, row.right, row.dated) == ("Mon 07:14", "sch", True)
+    assert section.leave == "Leave in 1d 11h 33m"

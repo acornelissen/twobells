@@ -11,6 +11,7 @@ import json
 import re
 import shutil
 import subprocess
+from datetime import date, timedelta
 from html.parser import HTMLParser
 
 import pytest
@@ -4057,6 +4058,32 @@ def test_countdowns_over_an_hour_are_split_into_days_hours_and_minutes():
                               "1d", "1d 5m", "1d 3h", "2d 3h 5m"]
     assert found["due"] == ["59 min", "1h 5m", "2h"]
     assert found["relative"] == ["in 11h 25m", "in 1d 3h", "1h 5m ago"]
+
+
+@needs_node
+def test_a_row_more_than_twelve_hours_ahead_says_its_weekday():
+    found = run_js(_boards() + """
+        import { bookedText } from "./time.js";
+        import { describe } from "./alerts.js";
+        const bus = structuredClone(snapshot.buses.rows.find((row) => !row.live));
+        const at = (day, time) => ({ ...bus, scheduled: time, scheduled_at: `${day}T${time}:00+01:00`,
+          expected: null, expected_at: null, leave_at: null, ghost: false });
+        const base = snapshot.generated_at.slice(0, 10);
+        const day = (n) => new Date(Date.parse(base) + n * 86_400_000).toISOString().slice(0, 10);
+        const rows = [at(day(0), "19:01"), at(day(0), "19:02"), at(day(3), "07:15")];
+        const later = { ...snapshot, buses: { ...snapshot.buses, rows: [rows[2]] } };
+        renderBuses(later, alerts);
+        console.log(JSON.stringify({
+          base, words: rows.map(bookedText), none: bookedText({ scheduled: "07:15" }),
+          shown: shown(cell(bodyRows("buses-board")[0], "c-due")), alert: describe(rows[2], "bus", false),
+        }));
+    """)
+    names = [(date.fromisoformat(found["base"]) + timedelta(days=n)).strftime("%a") for n in (0, 3)]
+    # The page's time is 07:01:30.
+    assert found["words"] == ["19:01", f"{names[0]} 19:02", f"{names[1]} 07:15"]
+    assert found["none"] == "07:15"
+    assert found["shown"] == f"{names[1]} 07:15sched."
+    assert found["alert"].startswith(f"the {names[1]} 07:15 ")
 
 
 @needs_node

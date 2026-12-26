@@ -17,9 +17,9 @@ from PIL.Image import Image
 
 from ..core.budget import DailyBudget
 from ..core.errors import safe_message
-from ..core.model import Departure, mark_platform_changes, minutes_between, sane_time
+from ..core.model import Departure, mark_platform_changes, sane_time
 from ..core.polling import PollPolicy, Window
-from ..core.walk import WalkTimes, leave_time
+from ..core.walk import WalkTimes, minutes_to_leave
 from ..settings import show as show_items
 from ..settings.resetcodes import ResetCodes, spaced
 from ..sources.bods import Vehicle
@@ -504,17 +504,17 @@ def _daylight(board: Board, state: dict, now: datetime) -> tuple[int, int] | Non
 def _rain_until(board: Board, departures: list[Departure], now: datetime) -> datetime:
     """When you would reach the next train or bus you can still catch: its
     leave time plus the walk, which is when it goes. Without walk times, or
-    with nothing to catch, the next hour."""
+    with nothing to catch in the next 12 hours, the next hour."""
     hhmm = now.strftime("%H:%M")
     reachable = []
     for dep in departures:
-        leave = leave_time(dep, board.walk)
-        if leave is not None and minutes_between(hhmm, leave) >= 0:
-            reachable.append((minutes_between(hhmm, leave), dep))
+        left = minutes_to_leave(dep, board.walk, hhmm, now.date())
+        if left is not None and left >= 0 and not dep.is_far(hhmm, now.date()):
+            reachable.append((left, dep))
     if not reachable:
         return now + _RAIN_LOOKAHEAD
     _, dep = min(reachable, key=lambda pair: pair[0])
-    return now.replace(second=0, microsecond=0) + timedelta(minutes=minutes_between(hhmm, dep.departs_at))
+    return now.replace(second=0, microsecond=0) + timedelta(minutes=dep.minutes_until(hhmm, now.date()))
 
 
 def _rain(board: Board, state: dict, departures: list[Departure], now: datetime, live: bool) -> str | None:
@@ -525,7 +525,7 @@ def _rain(board: Board, state: dict, departures: list[Departure], now: datetime,
     fetched = _saved_time(entry, "last_success")
     if fetched is None or now - fetched > weather.max_age:
         return None
-    upcoming = [d for d in departures if not d.is_gone(now.strftime("%H:%M"))]
+    upcoming = [d for d in departures if not d.is_gone(now.strftime("%H:%M"), now.date())]
     until = _rain_until(board, upcoming, now)
     return rain_line(hours_from_dicts(entry.get("hours")), now, until, weather.threshold, live)
 
@@ -553,14 +553,14 @@ def _route_view(board: Board, state: dict, view: BoardView, now: datetime, clock
     if tracker is None or "bus" not in board.modes or not tracker.policy.is_active(now):
         return None
     hhmm = now.strftime("%H:%M")
-    upcoming = [d for d in _departures(state, "bus", now) if not d.is_gone(hhmm)]
+    upcoming = [d for d in _departures(state, "bus", now) if not d.is_gone(hhmm, now.date())]
 
     def catchable(dep: Departure) -> bool:
         strip = tracker.routes.get(dep.service)
-        if strip is None or strip.stop != dep.stop:
-            return False
-        leave = leave_time(dep, board.walk)
-        return leave is None or minutes_between(hhmm, leave) >= 0
+        if strip is None or strip.stop != dep.stop or dep.is_far(hhmm, now.date()):
+            return False  # a bus on the road now isn't one that leaves days ahead
+        left = minutes_to_leave(dep, board.walk, hhmm, now.date())
+        return left is None or left >= 0
 
     chosen = next((d for d in upcoming if catchable(d)), None)
     if chosen is None:
@@ -641,7 +641,7 @@ def _hold_departures(board: Board, state: dict, departures: dict[str, list[Depar
     hold = False
     for section in view.sections:
         mode = section.mode
-        rows = [d for d in departures[mode] if not d.is_gone(view.updated)]
+        rows = [d for d in departures[mode] if not d.is_gone(view.updated, now.date())]
         if mode == "train" and "platforms" in board.show:
             entry = state.setdefault(MEMORY_ONLY, {}).setdefault("train", {})
             earlier = entry.get("changes", {})
@@ -658,10 +658,10 @@ def _hold_departures(board: Board, state: dict, departures: dict[str, list[Depar
         if section.stale or (board.leave is not None and mode not in board.leave):
             continue
         for dep in rows[:limits[mode]]:
-            leave = leave_time(dep, board.walk)
-            if leave is None or not dep.can_be_next(minute, minute):
+            left = minutes_to_leave(dep, board.walk, view.updated, now.date())
+            if left is None or not dep.can_be_next(minute, minute):
                 continue
-            until = timedelta(minutes=minutes_between(view.updated, leave))
+            until = timedelta(minutes=left)
             if minute + until - now <= pause.before_leave:
                 hold = True
     return hold
@@ -816,6 +816,7 @@ def _make(board: Board, state: dict, display: Display, now: datetime, prime: boo
         title=board.title,
         departures=departures,
         now=now.strftime("%H:%M"),
+        today=now.date(),
         stale=stale,
         walk=board.walk,
         wording=board.theme.wording,

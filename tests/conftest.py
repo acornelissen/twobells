@@ -1,4 +1,5 @@
 import threading
+from datetime import timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
@@ -171,3 +172,11 @@ def encoded_to(encoded, monkeypatch):
         monkeypatch.setattr(net, "urlopen", opener)
 
     return to
+
+
+@pytest.fixture
+def today_s_buses(monkeypatch):
+    """Lists buses 12 hours ahead rather than days, for tests of which bus is
+    on which journey: they ask for ten rows and check every one, and the days
+    after would fill the rest. tests/sources/test_ahead.py has those days."""
+    monkeypatch.setattr("twobells.sources.livebus.LISTED_AHEAD", timedelta(hours=12))

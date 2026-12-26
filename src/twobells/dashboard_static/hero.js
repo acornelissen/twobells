@@ -14,7 +14,7 @@
 // and goes doesn't flip the announcement back and forth.
 
 import { $, h, patch, setText, vh, str, num, obj, list, validId } from "./dom.js";
-import { clockText, dateText, hhmm, now, parseAt, relative } from "./time.js";
+import { bookedText, clockText, dateText, hhmm, now, parseAt, relative } from "./time.js";
 import { describe, isOn, remindNote, toggle } from "./alerts.js";
 import { trainNoun } from "./extras.js";
 import { GO_MS, stopText, tramNoun, tramStopText } from "./board.js";
@@ -106,17 +106,17 @@ function whatLine(row, mode, stops, tramStops) {
   const walk = num(row.walk_min);
   const parts = [];
   if (mode === "bus") {
-    parts.push([time(str(row.scheduled)), " ", badge(str(row.line)), vh(" to"), " ", str(row.destination)]);
+    parts.push([time(bookedText(row)), " ", badge(str(row.line)), vh(" to"), " ", str(row.destination)]);
     const stop = stopText(row, stops);
     if (stop) parts.push(stop);
   } else if (mode === "metro") {
     const line = row.live === true && str(row.line) ? ` ${str(row.line)}` : "";
-    parts.push([time(str(row.scheduled)), `${line} ${tramNoun(row)} to ${str(row.destination)}`]);
+    parts.push([time(bookedText(row)), `${line} ${tramNoun(row)} to ${str(row.destination)}`]);
     const stop = tramStopText(row, tramStops);
     if (stop) parts.push(stop);
     if (row.live === true && str(row.platform)) parts.push(`Platform ${str(row.platform)}`);
   } else {
-    parts.push([time(str(row.scheduled)), ` ${trainNoun(row)} to ${str(row.destination)}`]);
+    parts.push([time(bookedText(row)), ` ${trainNoun(row)} to ${str(row.destination)}`]);
     if (str(row.platform)) parts.push(`Platform ${str(row.platform)}`);
   }
   if (walk !== null) parts.push(`${walk} min walk`);
@@ -128,7 +128,7 @@ function thenLine(options) {
   if (!options.length) return [];
   return ["Then: ", options.flatMap(({ row, mode }, i) => [
     i ? sep() : null,
-    time(str(row.scheduled)), " ", mode === "bus" ? badge(str(row.line)) : mode === "metro" ? tramNoun(row) : trainNoun(row),
+    time(bookedText(row)), " ", mode === "bus" ? badge(str(row.line)) : mode === "metro" ? tramNoun(row) : trainNoun(row),
     " (leave ", time(hhmm(row.leave_at)), ")",
   ])];
 }

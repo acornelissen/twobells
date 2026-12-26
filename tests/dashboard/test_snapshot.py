@@ -1490,6 +1490,7 @@ def test_london_s_rows_are_live_at_their_expected_time_with_no_history():
     assert moved["rows"][0]["id"] == northern["id"]
 
 
+@pytest.mark.usefixtures("today_s_buses")
 def test_bus_history_follows_the_stop_even_when_the_labels_change():
     from twobells.dashboard.snapshot import bus_route
 
@@ -1497,3 +1498,14 @@ def test_bus_history_follows_the_stop_even_when_the_labels_change():
     renamed = dataclasses.replace(a, departure=dataclasses.replace(a.departure, stop="B"))
     assert bus_route(renamed) == bus_route(a)
     assert bus_route(renamed) != bus_route(b)
+
+
+def test_buses_more_than_twelve_hours_ahead_are_not_kept_in_the_history():
+    from tests.sources.test_livebus import every_day
+    from twobells.sources.livebus import live_board
+
+    now = at(10, 0)
+    found, _ = live_board(schedule(EAST), now, [], every_day, 3)
+    assert len(found) == 3
+    seen = bus_observations(BusBoard(found, schedule(EAST), True, None), LONDON, now)
+    assert [o.leaves for o in seen] == [at(10, 10)]

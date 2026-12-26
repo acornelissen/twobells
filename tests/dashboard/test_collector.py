@@ -1235,7 +1235,7 @@ def test_trams_are_polled_every_minute_from_the_timetable(tmp_path):
     part = json.loads(hub.current()[1])["metro"]
     assert part["label"] == "Trams" and part["timetable"]["state"] == "ready"
     assert part["timetable"]["built"] == "2026-10-19T07:55:00+01:00"
-    assert [(r["scheduled"], r["destination"]) for r in part["rows"]] == [
+    assert [(r["scheduled"], r["destination"]) for r in part["rows"][:3]] == [
         ("08:05", "Altrincham"), ("08:09", "Bury"), ("00:10", "Bury")]
     assert part["stops"]["A"] == {"name": "Piccadilly", "code": "9400ZZMAPIC", "walk_min": 5}
 

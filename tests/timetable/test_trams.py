@@ -103,11 +103,11 @@ def test_only_metrolink_s_departures_from_your_stops_are_kept():
 
 def test_the_departures_from_now_go_by_each_service_s_days():
     timetable = read()
-    leaving = [(at.strftime("%a %H:%M"), call.destination) for at, call in timetable.leaving(NOW, 10)]
+    leaving = [(at.strftime("%a %H:%M"), call.destination) for at, call in timetable.leaving(NOW, 3)]
     assert leaving == [("Mon 08:05", "Altrincham"), ("Mon 08:09", "Bury"), ("Tue 00:10", "Bury")]
     # Tuesday 20th has Sunday's service instead, and Monday's after midnight still.
     tuesday = [(at.strftime("%a %H:%M"), call.destination) for at, call in timetable.leaving(
-        datetime(2026, 10, 20, 0, 5), 10)]
+        datetime(2026, 10, 20, 0, 5), 2)]
     assert tuesday == [("Tue 00:10", "Bury"), ("Tue 09:00", "Bury")]
     assert [c.destination for _, c in timetable.leaving(NOW, 1)] == ["Altrincham"]
     assert timetable.leaving(NOW, 10, directions=["alt"])[0][1].destination == "Altrincham"
@@ -326,5 +326,15 @@ def test_next_day_s_early_tram_is_visible_before_midnight():
     parts["stop_times.txt"] = parts["stop_times.txt"].replace("09:00:00", "00:05:00")
     timetable = read(parts)
     late = datetime(2026, 10, 19, 23, 55)
-    assert [at.strftime("%a %H:%M") for at, _ in timetable.leaving(late, 10)] == ["Tue 00:05", "Tue 00:10"]
-    assert all(at.hour != 0 or at.minute != 5 for at, _ in timetable.leaving(NOW, 10))
+    assert [at.strftime("%a %H:%M") for at, _ in timetable.leaving(late, 2)] == ["Tue 00:05", "Tue 00:10"]
+
+
+def test_trams_are_listed_a_week_ahead_and_no_further():
+    # From late on Monday 19th: Tuesday has Sunday's service, then the weekdays'.
+    late = datetime(2026, 10, 19, 23, 55)
+    leaving = [at for at, _ in read().leaving(late, 100)]
+    assert leaving == sorted(leaving) and leaving[1] == datetime(2026, 10, 20, 9, 0)
+    assert late + timedelta(days=6) < leaving[-1] <= late + timedelta(days=7)
+    # However few are asked for, they are the soonest.
+    for rows in range(1, len(leaving)):
+        assert [at for at, _ in read().leaving(late, rows)] == leaving[:rows]

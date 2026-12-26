@@ -31,6 +31,8 @@ This is the usual look: amber dots on black, like a railway station sign.
 
 ![The station board look on the Inky pHAT](images/phat-sign.png)
 
+Buses and Metrolink trams are listed up to 7 days ahead, from their timetables. One more than 12 hours away has its weekday: `Mon 07:15`.
+
 When all the feeds are up to date and there are no upcoming departures, the board shows a quiet platform. The station clock shows local time on HDMI and the time of the last redraw on e-paper. The sky changes at local sunrise and sunset when the board has a forecast, or at 07:00 and 19:00 otherwise.
 
 When a feed stops updating and all rows are empty, the platform or clock stays in view. The caption changes to `Train times unavailable` for a train outage, or `Departure times unavailable` for several feeds. The footer names the affected feeds.
@@ -157,7 +159,7 @@ Only rows that fit on the screen count. Cancelled services and sections marked â
 ![The TFT look on the 7.9 inch HDMI screen with three modes: the 07:12 train with its calling-at line, the 341 bus, and the 07:14 tram to Altrincham marked sch, each section with when to leave](images/screen-trams.png)
 
 - **A running clock** in place of "Updated": at the bottom in the station board look, at the top right in the others.
-- **Countdowns** in place of clock times: `Leave in 3 min` instead of `Leave by 07:07`, then `Leave now` in the last minute. They round down, so `Leave in 3 min` means you have at least 3 minutes, never less. From an hour up they say hours too: `Leave in 11h 25m`. In the plain look each bus line says its own countdown, with no `Leave by` next to BUSES.
+- **Countdowns** in place of clock times: `Leave in 3 min` instead of `Leave by 07:07`, then `Leave now` in the last minute. They round down, so `Leave in 3 min` means you have at least 3 minutes, never less. From an hour up they say hours too: `Leave in 11h 25m`, and from a day up, days: `Leave in 1d 11h 25m`. In the plain look each bus line says its own countdown, with no `Leave by` next to BUSES.
 - On the screen, a bus you can no longer reach on foot loses its leave time, rather than saying "Leave now".
 - **Platforms**, as on the bigger e-paper display.
 - **Calling at**, under the first train, as on a station's own screens: `Calling at: Dinting, Broadbottom, Hattersley, Godley and Manchester Piccadilly. This train is formed of 3 coaches.` It scrolls along its line (see below). **What to show**'s Everything has it and The usual doesn't, so tick **Calling at** if you want it. Stops the train no longer calls at are left out of the list and named after it (`Does not call at Hattersley.`), or alone when it no longer calls at any, the coaches are left unsaid when National Rail doesn't give them, a rail replacement bus says `This is a replacement bus.`, and a ferry `This is a ferry.` A cancelled train has no line. In the station board look it starts under the train's time, above `Leave in 3 min`, in smaller dots (capitals 5 dots tall, not 7), as the leave line under a train is on the 7.9" screen; in the plain, TFT and split-flap looks, under the destination, in smaller type. On the bar screen the station board look leaves out the dotted rule over the bottom line to keep its third bus. To get the calling points, a screen asks National Rail for the board with them, the same request with more in its answer. E-paper doesn't show it: it can't scroll.

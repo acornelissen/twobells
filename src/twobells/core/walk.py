@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import date
 
-from .model import Departure, Status, minutes_between, shift
+from .model import Departure, Status, shift
 
 DEFAULT_STOP = "*"
 
@@ -42,10 +43,21 @@ def leave_time(dep: Departure, walk: WalkTimes) -> str | None:
     return shift(dep.departs_at, -minutes)
 
 
-def leave_by(departures: list[Departure], walk: WalkTimes, now: str) -> tuple[str, Departure] | None:
+def minutes_to_leave(dep: Departure, walk: WalkTimes, now: str, today: date | None = None) -> int | None:
+    """Minutes from `now` (HH:MM, on `today`) until leave_time, negative once
+    it has passed; None as leave_time is."""
+    minutes = walk.minutes(dep)
+    if minutes is None or dep.status is Status.CANCELLED:
+        return None
+    return dep.minutes_until(now, today) - minutes
+
+
+def leave_by(departures: list[Departure], walk: WalkTimes, now: str,
+             today: date | None = None) -> tuple[str, Departure] | None:
     """Leave time for the first departure that can still be reached on foot."""
     for dep in departures:
         leave = leave_time(dep, walk)
-        if leave is not None and minutes_between(now, leave) >= 0:
+        left = minutes_to_leave(dep, walk, now, today)
+        if leave is not None and left is not None and left >= 0:
             return leave, dep
     return None

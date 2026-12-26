@@ -21,16 +21,16 @@ def source(folder, at=NOW, stops=STOPS, **options):
 def test_trams_are_booked_times_from_the_timetable(tmp_path):
     trams.save(tmp_path, read())
     found = source(tmp_path).fetch()
-    assert [(d.mode, d.scheduled, d.destination, d.stop, d.replacement_bus) for d in found] == [
-        ("metro", "08:05", "Altrincham", "A", True),
-        ("metro", "08:09", "Bury", "A", False),
-        ("metro", "00:10", "Bury", "A", False),
+    assert [(d.mode, d.day.day, d.scheduled, d.destination, d.stop, d.replacement_bus) for d in found] == [
+        ("metro", 19, "08:05", "Altrincham", "A", True),
+        ("metro", 19, "08:09", "Bury", "A", False),
+        ("metro", 20, "00:10", "Bury", "A", False),
     ]
     # No live time: the views say they are the timetable's.
     assert {(d.status, d.expected) for d in found} == {(Status.UNKNOWN, None)}
     assert found[1].service == "Blue Line"
     assert [d.destination for d in source(tmp_path, rows=1).fetch()] == ["Altrincham"]
-    assert [d.destination for d in source(tmp_path, directions=["bury"]).fetch()] == ["Bury", "Bury"]
+    assert [d.destination for d in source(tmp_path, directions=["bury"]).fetch()] == ["Bury"] * 3
 
 
 def test_leaving_says_when_each_goes_in_the_board_s_zone(tmp_path):

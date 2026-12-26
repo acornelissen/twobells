@@ -13,9 +13,11 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
+from datetime import date
 
 from PIL import Image, ImageDraw, ImageFilter
 
+from ..core import words
 from ..core.model import Strip
 from ..settings import modes as mode_list
 from .dotfont import HEIGHT as GLYPH_H
@@ -110,6 +112,8 @@ _DEST_MOST = _FONT.getlength("Heathrow Terminals 2 & 3")
 # Where a train row's time starts, and the room it takes with its gap.
 _TIME_X = MARGIN + _FONT.getlength(_ORDINAL_W) + _COL_GAP
 _TIME_ROOM = _FONT.getlength("00:00") + _COL_GAP
+# The same for a time with its weekday, "Mon 07:15".
+_DATED_ROOM = max(_FONT.getlength(words.on_day(date(2026, 1, 5 + n), "00:00")) for n in range(7)) + _COL_GAP
 
 
 def _train_dest_x(section: Section) -> float:
@@ -117,6 +121,8 @@ def _train_dest_x(section: Section) -> float:
     none of its rows has one. A row that counts down ("4 min", London's on a
     screen) leaves its clock time out, so a section of them has no time
     column and its destinations start there, with the room it took."""
+    if any(r.dated for r in section.rows):
+        return _TIME_X + _DATED_ROOM
     return _TIME_X + (_TIME_ROOM if any(r.left for r in section.rows) else 0)
 # On a screen, twice the usual gap between the leave words and the status,
 # so "Leave in 2 min" and "Exp 07:24" don't read as one phrase; e-paper keeps

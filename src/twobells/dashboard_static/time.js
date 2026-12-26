@@ -62,6 +62,19 @@ export function dayText(day) {
   return m ? dayFormat.format(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) : text;
 }
 
+const FAR_MS = 12 * 60 * 60_000;
+
+// Whether a row leaves so far ahead that its time alone doesn't say which day.
+export const isFar = (row) => (parseAt(row.scheduled_at) ?? 0) - now() > FAR_MS;
+
+// A row's booked time: "07:15", or "Mon 07:15" more than 12 hours ahead, as
+// the board says it (board/view.py).
+export function bookedText(row) {
+  const time = typeof row.scheduled === "string" ? row.scheduled : "";
+  if (!isFar(row)) return time;
+  return `${dayText(row.scheduled_at.slice(0, 10)).slice(0, 3)} ${time}`;
+}
+
 // The board's wall clock now, as a Date whose UTC fields read it.
 function boardDate() {
   const shift = (boardOffsetMin ?? -new Date().getTimezoneOffset()) * 60000;

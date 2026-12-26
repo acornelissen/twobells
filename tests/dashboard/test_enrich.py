@@ -37,6 +37,7 @@ from twobells.sources.livebus import live_board
 from twobells.timetable.model import Call
 
 LONDON = ZoneInfo("Europe/London")
+pytestmark = pytest.mark.usefixtures("today_s_buses")
 
 
 # Trains

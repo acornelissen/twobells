@@ -25,6 +25,8 @@ from twobells.timetable import build as timetable
 from twobells.timetable.model import Calendar, Call, Journey, Schedule, StopPosition
 
 LONDON = ZoneInfo("Europe/London")
+pytestmark = pytest.mark.usefixtures("today_s_buses")
+TODAY = date(2026, 10, 9)
 # Real NaPTAN stops on High Street West, Glossop, heading east.
 ARUNDEL, HENRY_A, HOWARD = "1000DGHS3404", "1000DGHS0900", "1000DGHS1150"
 POSITIONS = {
@@ -102,7 +104,7 @@ def test_departures_come_from_the_timetable_and_live_positions(tmp_path):
     timetable.save(tmp_path, schedule())
     bus = source(tmp_path, at(10, 4, 30))
     assert bus.cost == 0 and not bus.falling_back
-    assert bus.fetch() == [Departure("bus", "341", "Hadfield", "10:02", "10:05", Status.LATE, stop="A")]
+    assert bus.fetch() == [Departure("bus", "341", "Hadfield", "10:02", "10:05", Status.LATE, stop="A", day=TODAY)]
     assert "boundingBox=" in bus.asked[0]
 
 
@@ -482,7 +484,7 @@ def test_a_small_box_s_buses_off_the_map_are_dropped(tmp_path):
 def test_without_live_positions_the_timetabled_times_still_show(tmp_path, caplog):
     timetable.save(tmp_path, schedule())
     bus = source(tmp_path, at(10, 0), body=OSError("network down"))
-    assert bus.fetch() == [Departure("bus", "341", "Hadfield", "10:02", None, Status.UNKNOWN, stop="A")]
+    assert bus.fetch() == [Departure("bus", "341", "Hadfield", "10:02", None, Status.UNKNOWN, stop="A", day=TODAY)]
     assert "live positions failed" in caplog.text
 
 
@@ -684,7 +686,7 @@ def test_fetch_live_gives_the_rows_with_their_journeys_and_buses(tmp_path):
     bus = source(tmp_path, at(10, 4, 30))
     board = bus.fetch_live()
     assert [l.departure for l in board.departures] == [
-        Departure("bus", "341", "Hadfield", "10:02", "10:05", Status.LATE, stop="A")
+        Departure("bus", "341", "Hadfield", "10:02", "10:05", Status.LATE, stop="A", day=TODAY)
     ]
     row = board.departures[0]
     assert row.journey == EAST and row.vehicle.vehicle_ref == "BNML-1"
@@ -750,8 +752,8 @@ def test_a_bus_followed_in_makes_its_departure_live_and_its_strip_says_so(tmp_pa
     timetable.save(tmp_path, schedule(journeys=(replace(EAST, block="B1"), out)))
     bus = source(tmp_path, at(10, 4, 30))
     late, followed = bus.fetch()  # EAST's bus is 3 min late: in at Howard Arms, by Henry Street, at 10:06
-    assert late == Departure("bus", "341", "Hadfield", "10:02", "10:05", Status.LATE, stop="A")
-    assert followed == Departure("bus", "341", "Hyde", "10:10", None, Status.ON_TIME, stop="A")
+    assert late == Departure("bus", "341", "Hadfield", "10:02", "10:05", Status.LATE, stop="A", day=TODAY)
+    assert followed == Departure("bus", "341", "Hyde", "10:10", None, Status.ON_TIME, stop="A", day=TODAY)
     strip = bus.live_strips(reuse=True)[strip_key(followed)]
     assert (strip.where, strip.at, strip.stops, strip.yours) == ("On its way, 1 min", None, 2, 0)
 

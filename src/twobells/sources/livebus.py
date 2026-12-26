@@ -55,7 +55,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, tzinfo
 from itertools import pairwise
 
-from ..core.model import Departure, Status, Strip
+from ..core.model import LISTED_AHEAD, Departure, Status, Strip
 from ..timetable.model import NEAR_M, Call, Journey, Schedule, StopPosition, metres
 from ..timetable.roads import shape_key
 from ..timetable.route import MAX_HEADING_OFF, MAX_OFF_ROUTE_M, MAX_OVERSHOOT_M, where
@@ -65,8 +65,6 @@ RunsOn = Callable[[Journey, date], bool]
 
 # A timetabled departure stays this long after its time, in case the bus is just late.
 GRACE = timedelta(minutes=1)
-# Times show without a date, and model.minutes_between reads them as within 12 hours.
-HORIZON = timedelta(hours=12)
 # A bus this far (in stops) past your stop has left; nearer, it may still be at the pole.
 PASSED_MARGIN = 0.1
 # A bus coming in arrives at most this long before the departure it works.
@@ -446,7 +444,9 @@ def live_board(
     datetime.now(ZoneInfo("Europe/London")); its zone is used to read BODS times.
     Journeys come from today's timetable, yesterday's (for buses still out
     after midnight) and tomorrow's (for its first buses, before midnight), as
-    runs_on says; tomorrow's are timetabled only. A bus placed before your stop is shown
+    runs_on says; tomorrow's are timetabled only. Where those
+    don't fill `rows`, the days after are looked at too, one at a time, as far
+    as LISTED_AHEAD. A bus placed before your stop is shown
     with its delay and stays on the board however late; one that has passed
     your stop is dropped. A departure whose bus is followed in (see the
     module's notes) is shown as late as that bus makes it, until a minute
@@ -476,8 +476,9 @@ def live_board(
     for label, atco in schedule.stops.items():
         labels.setdefault(atco, []).append(label)
 
-    found = []
-    for day, journeys in running.items():
+    found: list[LiveDeparture] = []
+
+    def add(day: date, journeys: Iterable[Journey]) -> None:
         midnight = datetime.combine(day, time())
         for journey in journeys:
             if journey.inbound_only or not heading_to(journey.destination, directions):
@@ -497,14 +498,24 @@ def live_board(
                     continue  # the bus has been past this stop
                 if progress is None and _expected(leaves, None, inbound, local_now, starts) < local_now - GRACE:
                     continue
-                if leaves > local_now + HORIZON:
+                if leaves > local_now + LISTED_AHEAD:
                     continue
                 for label in labels.get(call.atco, ()):
                     found.append(
                         _departure(journey, day, k, leaves, progress, vehicle, label, inbound, local_now, starts)
                     )
-    found.sort(key=lambda live: (live.expected, live.leaves, live.departure.stop, live.journey.line))
-    return found[:rows], list(placed.values())
+    def in_order() -> list[LiveDeparture]:
+        return sorted(found, key=lambda live: (live.expected, live.leaves, live.departure.stop, live.journey.line))
+
+    for day, journeys in running.items():
+        add(day, journeys)
+    for ahead in range(2, LISTED_AHEAD.days + 1):
+        day = today + timedelta(days=ahead)
+        nearest = in_order()[:rows]
+        if len(nearest) == rows and (not nearest or nearest[-1].expected < datetime.combine(day, time())):
+            break  # nothing on this day or after comes before these
+        add(day, [j for j in schedule.journeys if j.calls and not j.inbound_only and runs_on(j, day)])
+    return in_order()[:rows], list(placed.values())
 
 
 def _blocks(journeys: Iterable[Journey]) -> dict[tuple[str, str], list[Journey]]:
@@ -686,6 +697,7 @@ def _departure(
         expected=expected.strftime("%H:%M") if status is Status.LATE else None,
         status=status,
         stop=label,
+        day=leaves.date(),
     )
     return LiveDeparture(departure, journey, day, k, leaves, expected, placed, vehicle, inbound)
 

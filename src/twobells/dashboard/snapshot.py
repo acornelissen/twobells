@@ -758,10 +758,14 @@ def tfl_part(arrivals: Iterable[Arrival], status: dict, messages: Iterable[TflMe
 
 def bus_observations(board: BusBoard, zone: tzinfo, polled: datetime) -> list[Observed]:
     """What a bus poll at `polled` (aware) showed, for the punctuality
-    history: its board-local times in `zone`, the board's."""
+    history: its board-local times in `zone`, the board's. Not those more than
+    12 hours off, which say nothing yet and may never run."""
     found = []
+    local = polled.astimezone(zone)
     for live in board.departures:
         dep = live.departure
+        if dep.is_far(f"{local:%H:%M}", local.date()):
+            continue
         placed = live.live
         found.append(Observed(
             route=bus_route(live),

@@ -1,6 +1,6 @@
 import dataclasses
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -438,3 +438,17 @@ def test_a_box_found_too_big_of_any_other_shape_is_none(value):
     from twobells.board.state import big_box_from_dict
 
     assert big_box_from_dict(value) is None
+
+
+def test_a_departure_s_day_reads_back_and_is_left_out_without_one():
+    dep = Departure("bus", "237", "Ashton", "07:15", None, Status.UNKNOWN, day=date(2026, 12, 28))
+    saved = json.loads(json.dumps(departure_to_dict(dep)))
+    assert saved["day"] == "2026-12-28" and departure_from_dict(saved) == dep
+    assert "day" not in departure_to_dict(Departure("bus", "237", "Ashton", "07:15", None, Status.UNKNOWN))
+
+
+@pytest.mark.parametrize("day", ["tomorrow", 5, "9999-12-31", ["2026-12-28"]])
+def test_a_saved_day_that_is_not_one_is_refused(day):
+    saved = departure_to_dict(Departure("bus", "237", "Ashton", "07:15", None, Status.UNKNOWN))
+    with pytest.raises((TypeError, ValueError)):
+        departure_from_dict({**saved, "day": day})

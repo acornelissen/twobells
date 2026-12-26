@@ -7,7 +7,7 @@
 // fleet number, tracker record and last bus.
 
 import { $, h, fill, patch, setText, str, num, obj, openDialog, setUpDialog } from "./dom.js";
-import { hhmm, parseAt } from "./time.js";
+import { bookedText, hhmm, parseAt } from "./time.js";
 import { lastBusFor, statusBadge, stopText, tramNoun, tramStopText } from "./board.js";
 import { trainJourney, trainSummary } from "./train.js";
 import { arrivesFact, fact, ghostBadge, inboundText, noShowPhrase, trainNoun } from "./extras.js";
@@ -82,7 +82,7 @@ function drawAnnounce(row) {
 }
 
 function title(row) {
-  const scheduled = str(row.scheduled);
+  const scheduled = bookedText(row);
   const destination = str(row.destination);
   if (openMode === "bus") return `${scheduled} ${str(row.line)} to ${destination}`;
   if (openMode === "metro") return `${scheduled} ${tramNoun(row)} to ${destination}`;
@@ -132,7 +132,7 @@ function busSummary(row) {
     h("p", { class: "dialog-status", hidden: row.ghost !== true }, ghostBadge(row)),
     h("dl", { class: "facts" },
       fact("Stop", walk !== null ? `${stop}, ${walk} min walk` : stop),
-      fact("Scheduled", scheduled),
+      fact("Scheduled", bookedText(row)),
       fact("Expected", expected && expected !== scheduled ? expected : ""),
       fact("Leave by", hhmm(row.leave_at)),
       fact("Arrives", arrivesFact(row)),
@@ -157,7 +157,7 @@ function tramSummary(row) {
     h("dl", { class: "facts" },
       fact("Line", tramNoun(row) === "tram" ? str(row.line) : "Replacement bus"),
       fact("Stop", stop && walk !== null ? `${stop}, ${walk} min walk` : stop),
-      fact("Scheduled", str(row.scheduled)),
+      fact("Scheduled", bookedText(row)),
       fact("Leave by", hhmm(row.leave_at)),
     ),
     h("p", { class: "note" }, "From TfGM's timetable: Metrolink's live tram times aren't open to new users, "

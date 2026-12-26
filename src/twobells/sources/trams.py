@@ -24,7 +24,7 @@ from ..timetable.trams import TramCall, TramTimetable
 def departure(leaves: datetime, call: TramCall) -> Departure:
     return Departure(mode="metro", service=call.line, destination=call.destination,
                      scheduled=leaves.strftime("%H:%M"), expected=None, status=Status.UNKNOWN, stop=call.stop,
-                     replacement_bus=call.bus)
+                     replacement_bus=call.bus, day=leaves.date())
 
 
 class TramTimetableSource:

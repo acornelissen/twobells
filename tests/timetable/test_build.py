@@ -1523,6 +1523,7 @@ def test_a_journey_ending_at_a_stand_near_your_stop_is_kept_inbound_only():
     assert [j.journey_code for j in parse_journeys(_stand_doc(), {STOP_A})] == ["out"]
 
 
+@pytest.mark.usefixtures("today_s_buses")
 def test_the_bus_coming_in_to_the_stand_is_the_inbound_bus_and_never_a_departure(tmp_path):
     from zoneinfo import ZoneInfo
 

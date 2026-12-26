@@ -215,10 +215,17 @@ def draw_text(image: Image.Image, xy: tuple[float, float], text: str, font: Imag
     image.paste(fill, (int(xy[0]) + dx, int(xy[1]) + dy), mask)
 
 
-def left_column_width(fonts: Fonts, scale: int = 1, timed: bool = True) -> float:
+def left_column_width(fonts: Fonts, scale: int = 1, timed: bool = True, dated: bool = False) -> float:
     """How wide the column of times (or a bus's routes) is, none where no row
-    has one (has_times)."""
+    has one (has_times), wider where one has its weekday (`dated`)."""
+    if dated:
+        return max(text_length(fonts.bold, f"{day} 00:00") for day in words.WEEKDAYS) + 5 * scale
     return text_length(fonts.bold, "00:00") + 5 * scale if timed else 0
+
+
+def has_dates(rows) -> bool:
+    """Whether any of a section's rows has its weekday with its time ("Mon 07:15")."""
+    return any(r.dated for r in rows)
 
 
 def has_times(rows) -> bool:
@@ -303,6 +310,7 @@ def row_layout(
     strip_x: float | None = None,
     stop_room: float | None = None,
     timed: bool = True,
+    dated: bool = False,
 ) -> RowLayout:
     """Column positions for a row. The destination gives way so times stay whole.
     `platform_x` and `leave_x` are where a section's platform and leave
@@ -315,7 +323,7 @@ def row_layout(
     pad, gap = PAD * scale, _COL_GAP * scale
     right_x = width - pad - fonts.pill - drawn_length(fonts.bold, row.right)
     status_x = right_x - fonts.pill  # where the status starts, with its pill
-    middle_x = pad + left_column_width(fonts, scale, timed)
+    middle_x = pad + left_column_width(fonts, scale, timed, dated)
     left_room = middle_x - pad - 3 * scale
     stop = stop_x = None
     if stop_room is not None:
@@ -467,7 +475,7 @@ def _own_strip_x(section: Section, rows, fonts: Fonts, width: int, scale: int) -
     before the next column."""
     gap = _COL_GAP * scale
     small, regular = partial(drawn_length, fonts.small), partial(drawn_length, fonts.regular)
-    lead = PAD * scale + left_column_width(fonts, scale, has_times(rows))
+    lead = PAD * scale + left_column_width(fonts, scale, has_times(rows), has_dates(rows))
     names = _names_wanted(rows, section.stop_names, fonts, width, scale, True) if section.kind == "bus" else None
     target = regular(_DEST_TARGET[section.kind])
     if names is not None:
@@ -753,6 +761,7 @@ class Painter:
         self.calling_for: str | None = None
         # Whether the section being drawn has a column of times (has_times).
         self.timed = True
+        self.dated = False
         self.header_h, self.label_h, self.row_h = heights(text_size)
         self.calling_h = calling_height(text_size)
         # Smaller type sits on the same baseline as the row text.
@@ -827,6 +836,7 @@ class Painter:
             label_end = x + text_length(self.f.small, _NOT_UPDATING)
         rows = self.drawn_rows(section)
         self.timed = has_times(rows)
+        self.dated = has_dates(rows)
         # As on the sign, a leave time for a row that doesn't fit is left out.
         if section.leave and (section.leave_for is None or section.leave_for < len(rows)):
             room = self.width - pad - label_end - 8 * s
@@ -868,7 +878,7 @@ class Painter:
         type from the destinations' column to the edge, scrolling when it is
         too long for that. Returns where the next row starts."""
         s, pad = self.s, PAD * self.s
-        x = pad + left_column_width(self.f, s, self.timed)
+        x = pad + left_column_width(self.f, s, self.timed, self.dated)
         room = self.width - pad - x
         shown = fit_text(text, self.f.small, room, partial(drawn_length, self.f.small))
         # A pixel up, so the small type's capitals and descenders fit its line.
@@ -887,7 +897,8 @@ class Painter:
             paper = self.ink
         elif row.style is Style.ALERT:
             status_ink = self.p.accent
-        layout = row_layout(row, self.f, self.width, s, platform_x, leave_x, strip_x, stop_room, self.timed)
+        layout = row_layout(row, self.f, self.width, s, platform_x, leave_x, strip_x, stop_room, self.timed,
+                            self.dated)
         self.row_text(row, layout, y, train, ink, paper, yours_fill)
         self.text((layout.right_x, y + s), row.right, self.f.bold, status_ink)
 

@@ -16,7 +16,7 @@ import random
 from datetime import datetime, timedelta
 
 from ..core import calling
-from ..core.model import Departure, Status, Strip, minutes_between, shift, strip_key
+from ..core.model import Departure, Status, Strip, StripKey, minutes_between, shift, strip_key
 from ..sources.bods import Vehicle
 from ..sources.darwin import CallingPoint, ServiceDetails, ServiceGone, StationCall, TrainService
 from ..sources.weather import Hour
@@ -159,7 +159,7 @@ class FakeBusSource(_FakeSource):
         """The stops' names by label, as BodsBusSource gives them from its timetable."""
         return dict(DEMO_STOP_NAMES)
 
-    def live_strips(self, reuse: bool = False) -> dict[tuple[str, str, str, str], Strip]:
+    def live_strips(self, reuse: bool = False) -> dict[StripKey, Strip]:
         """Where each bus with a tracker is, as BodsBusSource says it: along the
         demo strip's stops to yours, two minutes a stop, reaching yours when
         it is due. Fails while the bus feed does."""

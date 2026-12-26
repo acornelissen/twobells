@@ -25,7 +25,7 @@
 // place and field ("train:0:time"), for the Split-flap look (flap.js).
 
 import { h, vh, patch, setText, str, num, list, obj, own, validId } from "./dom.js";
-import { hhmm, now, parseAt, relative, span } from "./time.js";
+import { bookedText, hhmm, isFar, now, parseAt, relative, span } from "./time.js";
 import { arrivesLine, busStatusExtras, platformWord, trainNoun, tramNoun } from "./extras.js";
 import { applyFlaps, flapText } from "./flap.js";
 import { icon } from "./icons.js";
@@ -101,11 +101,11 @@ export function arrange(rows, t) {
 }
 
 // What a board looks like at `t`, as a string: when it changes, the board is
-// drawn again. A bus row that has come near enough to say "Not tracked yet"
-// changes it too.
+// drawn again. A bus row that has come near enough to say "Not tracked yet",
+// or any row near enough to lose its weekday, changes it too.
 function arrangement(mode, rows, t) {
   const { shown, missed } = arrange(rows, t);
-  const key = (row) => `${str(row.id)}${mode === "bus" && notTrackedYet(row, t) ? "?" : ""}`;
+  const key = (row) => `${str(row.id)}${mode === "bus" && notTrackedYet(row, t) ? "?" : ""}${isFar(row) ? "+" : ""}`;
   return `${shown.map(key).join(" ")}|${missed ? str(missed.id) : ""}`;
 }
 
@@ -468,7 +468,7 @@ export function dueText(ms) {
 // with the time struck through. The time or the countdown is the row's
 // "due" field (`flap`), so one turning into the other flips.
 function dueCell(row, flap) {
-  const scheduled = str(row.scheduled);
+  const scheduled = bookedText(row);
   const due = flap("due");
   if (row.status === "cancelled") {
     return td("c-due", null, h("span", { class: "time", dataset: { flap: due } }, scheduled), " ",
@@ -512,7 +512,7 @@ function busWhere(row) {
 
 function busRow(row, later, names, alerts, flap) {
   const id = validId(row.id) ? row.id : null;
-  const scheduled = str(row.scheduled);
+  const scheduled = bookedText(row);
   const line = str(row.line);
   const destination = str(row.destination);
   const walk = num(row.walk_min);
@@ -583,7 +583,7 @@ function tramTime(row, flap) {
       h("span", { class: "live-mark", "aria-hidden": "true" }, icon("circle")), vh(", live"));
   }
   return h("th", { scope: "row", role: "rowheader", class: "c-time" },
-    h("span", { class: "time", dataset: { flap: flap("time") } }, str(row.scheduled)),
+    h("span", { class: "time", dataset: { flap: flap("time") } }, bookedText(row)),
     h("span", { class: "sched", "aria-hidden": "true" }, "sched."), vh(", timetable only"));
 }
 
@@ -616,7 +616,7 @@ function tramRow(row, later, several, stops, alerts, flap) {
   const line = noun === "replacement bus" ? "Replacement bus" : str(row.line);
   const walk = num(row.walk_min);
   const where = live && shows("where") ? str(row.where) : "";
-  const lead = live ? `the ${noun} due ${hhmm(row.expected_at)} to ` : `the ${str(row.scheduled)} ${noun} to `;
+  const lead = live ? `the ${noun} due ${hhmm(row.expected_at)} to ` : `the ${bookedText(row)} ${noun} to `;
   return h("tr", rowAttrs(row, id, later),
     tramTime(row, flap),
     td("c-dest", null,

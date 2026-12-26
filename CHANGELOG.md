@@ -4,6 +4,10 @@ Notable changes to this project. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+
+- The board and the dashboard list buses and Metrolink trams up to 7 days ahead, where they stopped at 12 hours. After the last bus before a day with no service, the next one shows with its weekday: "Mon 07:15". The weekday appears only on departures more than 12 hours away. The quiet platform or clock now shows only when nothing runs for a week, or no buses or trams are set up.
+
 ### Changed
 
 - Countdowns of an hour or more are split into days, hours and minutes on screens and the dashboard: "Leave in 11h 25m" rather than "Leave in 685 min".

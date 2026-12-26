@@ -9,12 +9,13 @@ import json
 from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
+from datetime import date
 from enum import Enum
 from functools import partial
 
 from ..core import words
-from ..core.model import Departure, Status, Strip, minutes_between, strip_key
-from ..core.walk import WalkTimes, leave_by, leave_time
+from ..core.model import Departure, Status, Strip, StripKey, strip_key
+from ..core.walk import WalkTimes, leave_by, leave_time, minutes_to_leave
 from ..settings import modes as mode_list
 from ..settings import show as show_items
 
@@ -46,7 +47,7 @@ SIGN = Wording(leave=lambda leave, target: leave)
 
 @dataclass(frozen=True)
 class Row:
-    left: str
+    left: str  # a train's or tram's time, or a bus's route
     middle: str
     right: str
     style: Style = Style.NORMAL
@@ -76,6 +77,8 @@ class Row:
     # The train's "Calling at" line (core/calling.py), on a screen only: it
     # scrolls the first train's under its row. E-paper can't scroll it.
     calling: str | None = None
+    # `left` is a time with its weekday ("Mon 07:15"), which needs a wider column.
+    dated: bool = False
 
 
 def destination_text(row: Row, platform_column: bool, wide: bool = False) -> str:
@@ -190,15 +193,17 @@ class SetupView:
         return hashlib.sha256(json.dumps(["setup page", self.url, self.heading, self.note]).encode()).hexdigest()
 
 
-def _until(clock: str, leave: str) -> int:
-    """Whole minutes to a leave time, rounded down so it never promises more time than there is."""
-    seconds = minutes_between(clock[:5], leave) * 60 - int(clock[6:8])
-    return max(0, seconds // 60)
-
-
-def _leave_words(leave: str, clock: str | None) -> str:
-    """When to leave: counting down on a screen ("Leave in 4 min"), a clock time on e-paper ("Leave by 07:05")."""
-    return words.leave_in(_until(clock, leave)) if clock else words.leave_by(leave)
+def _leave_words(dep: Departure, walk: WalkTimes, clock: str | None, today: date | None) -> str | None:
+    """When to leave: counting down on a screen ("Leave in 4 min"), in whole
+    minutes rounded down so it never promises more time than there is; a
+    clock time on e-paper ("Leave by 07:05"). None with no leave time."""
+    if not clock:
+        leave = leave_time(dep, walk)
+        return words.leave_by(leave) if leave else None
+    minutes = minutes_to_leave(dep, walk, clock[:5], today)
+    if minutes is None:
+        return None
+    return words.leave_in(max(0, (minutes * 60 - int(clock[6:8])) // 60))
 
 
 def _style(dep: Departure) -> Style:
@@ -227,7 +232,7 @@ def _train_row(dep: Departure, walk: WalkTimes | None, clock: str | None, platfo
                calling=_cut(dep.calling_at, CALLING_LIMIT) if calling and clock and dep.calling_at else None)
 
 
-def _bus_row(dep: Departure, walk: WalkTimes | None, clock: str | None) -> Row:
+def _bus_row(dep: Departure, walk: WalkTimes | None, clock: str | None, today: date | None = None) -> Row:
     # A bus running to time shows just its time.
     if dep.status is Status.ON_TIME:
         right = dep.scheduled
@@ -238,9 +243,10 @@ def _bus_row(dep: Departure, walk: WalkTimes | None, clock: str | None) -> Row:
     leave = leave_time(dep, walk) if walk else None
     # Past its leave minute the bus can't be reached on foot: on a screen, say
     # nothing rather than "Leave now". E-paper keeps the clock time.
-    if leave and clock and minutes_between(clock[:5], leave) < 0:
+    left = minutes_to_leave(dep, walk, clock[:5], today) if walk and clock else None
+    if left is not None and left < 0:
         leave = None
-    leave_text = _leave_words(leave, clock) if leave else None
+    leave_text = _leave_words(dep, walk, clock, today) if leave and walk else None
     # A countdown ("Leave in 4 min", "Leave now") only reads whole, so a screen has no leave_at.
     leave_at = leave if leave and not clock else None
     return Row(dep.service, dep.destination, right, _style(dep), leave_text, dep.stop, leave_at=leave_at)
@@ -268,7 +274,7 @@ def _tram_row(dep: Departure, walk: WalkTimes | None, clock: str | None, several
         destination = f"{dep.stop}: {dep.destination}"
     else:
         destination = dep.destination
-    right = words.due_in(max(0, minutes_between(clock[:5], dep.scheduled))) if clock else words.LIVE
+    right = words.due_in(max(0, dep.minutes_until(clock[:5]))) if clock else words.LIVE
     # The countdown says when, so a screen leaves the clock time out (left is empty) for the destination's room.
     return Row("" if clock else dep.scheduled, destination, right, Style.NORMAL, via=dep.via if platforms else None,
                platform=words.platform(dep.platform) if dep.platform and platforms else None)
@@ -298,27 +304,38 @@ def stop_names_shown(names: Mapping[str, object]) -> dict[str, str]:
     return {label: f"{name} {label}" if counts[name.casefold()] > 1 else name for label, name in cleaned.items()}
 
 
-def _leave(departures, walk: WalkTimes | None, now: str, wording: Wording, clock: str | None):
+def _leave(departures, walk: WalkTimes | None, now: str, today: date | None, wording: Wording, clock: str | None):
     """(text, row index) for the next departure in reach, or (None, None)."""
-    found = leave_by(departures, walk, now) if walk else None
-    if found is None:
+    found = leave_by(departures, walk, now, today) if walk else None
+    if found is None or walk is None:
         return None, None
-    leave, dep = found
-    return wording.leave(_leave_words(leave, clock), _target(dep)), departures.index(dep)
+    _, dep = found
+    return wording.leave(_leave_words(dep, walk, clock, today) or "", _target(dep)), departures.index(dep)
 
 
-def _section(mode: str, departures, to_row, now, stale, walk, wording, clock, strips,
+def _with_day(row: Row, dep: Departure, now: str, today: date | None) -> Row:
+    """`row` with the weekday before its time ("Mon 07:15") when it leaves
+    more than 12 hours from now; nearer, the time alone says which day."""
+    if dep.day is None or not dep.is_far(now, today):
+        return row
+    if row.left == dep.scheduled:  # a tram's, in the column of times
+        return replace(row, left=words.on_day(dep.day, row.left), dated=True)
+    return replace(row, right=words.on_day(dep.day, row.right)) if dep.scheduled in row.right else row
+
+
+def _section(mode: str, departures, to_row, now, today, stale, walk, wording, clock, strips,
              stop_names: Mapping[str, str], words_for: tuple[str, str] | None = None) -> Section:
-    upcoming = [d for d in departures if not d.is_gone(now)]
+    upcoming = [d for d in departures if not d.is_gone(now, today)]
     rows = tuple(
-        replace(to_row(d, walk, clock), strip=strips.get(strip_key(d)), stop_name=stop_names.get(d.stop or ""))
+        replace(_with_day(to_row(d, walk, clock), d, now, today), strip=strips.get(strip_key(d)),
+                stop_name=stop_names.get(d.stop or ""))
         for d in upcoming
     )
     # Rows that carry their own leave time make a header summary redundant.
     if any(r.leave for r in rows):
         text, index = None, None
     else:
-        text, index = _leave(upcoming, walk, now, wording, clock)
+        text, index = _leave(upcoming, walk, now, today, wording, clock)
     item = mode_list.mode(mode)
     label, empty = words_for or (item.label, item.empty)
     return Section(label, rows, empty, stale, text, index, tuple(sorted(set(stop_names.values()))), mode)
@@ -334,7 +351,7 @@ def build_view(
     clock: str | None = None,
     notices: list[str] | None = None,
     rain: str | None = None,
-    strips: Mapping[tuple[str, str, str, str], Strip] | None = None,
+    strips: Mapping[StripKey, Strip] | None = None,
     stop_names: Mapping[str, str] | None = None,
     last_bus: str | None = None,
     show: Collection[str] | None = None,
@@ -347,9 +364,11 @@ def build_view(
     slant_rain: bool = False,
     strong_wind: bool = False,
     lightning_flashes: bool = False,
+    today: date | None = None,
 ) -> BoardView:
     """A section for each mode in `departures`, in its order: its departures
-    (settings/modes.py), each drawn as its mode's rows are. `clock`
+    (settings/modes.py), each drawn as its mode's rows are. `today` is the day
+    `now` is on, for departures days ahead. `clock`
     (HH:MM:SS, matching `now`) is for screens: it is shown, leave
     times count down instead of giving a clock time, and trains have their
     "Calling at" lines. `notices` are the
@@ -372,7 +391,7 @@ def build_view(
     shown = set(show_items.keys("board") if show is None else show)
     strips = (strips or {}) if "where" in shown else {}
     to_train = partial(_train_row, platforms="platforms" in shown, calling="calling_at" in shown)
-    to_rows = {"train": to_train, "bus": _bus_row}
+    to_rows = {"train": to_train, "bus": partial(_bus_row, today=today)}
     sections = []
     for mode, found in departures.items():
         kind = mode_list.mode(mode).rows
@@ -382,8 +401,8 @@ def build_view(
             to_row = partial(_tram_row, several=len({d.stop for d in found}) > 1,
                              lines=len({d.service for d in found}) > 1, platforms="platforms" in shown)
         walks = walk if leave is None or mode in leave else None
-        sections.append(_section(mode, list(found), to_row, now, mode in stale, walks, wording, clock, strips, names,
-                                 (labels or {}).get(mode)))
+        sections.append(_section(mode, list(found), to_row, now, today, mode in stale, walks, wording, clock, strips,
+                                 names, (labels or {}).get(mode)))
     return BoardView(
         title=title,
         sections=tuple(sections),

@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import cast
 
 from ..core.errors import NoTimetable, public_problem, safe_message
-from ..core.model import Departure, Strip, strip_key
+from ..core.model import LISTED_AHEAD, Departure, Strip, StripKey, strip_key
 from ..core.net import get_bytes
 from ..core.places import BODS_BASE_URL
 from ..timetable import build as timetable
@@ -408,7 +408,7 @@ class BodsBusSource:
         self.board = board
         return [live.departure for live in board.departures]
 
-    def live_strips(self, reuse: bool = False) -> dict[tuple[str, str, str, str], Strip]:
+    def live_strips(self, reuse: bool = False) -> dict[StripKey, Strip]:
         """Where each row's bus is, for a screen, by core.model.strip_key: the
         dashboard row's words and strip. With `reuse`, from the last fetch's
         live board (none after the fallback) instead of asking BODS again.
@@ -475,9 +475,9 @@ class BodsBusSource:
 
 
 def _holiday_names(folder: Path, today: date) -> dict[date, frozenset[str]]:
-    """TransXChange bank holiday names for yesterday, today and tomorrow (the
-    days livebus looks at), from the cached gov.uk list. Timetables say for
+    """TransXChange bank holiday names for yesterday, today and the days
+    ahead livebus looks at, from the cached gov.uk list. Timetables say for
     themselves what runs on each."""
     events = holidays.read_events(folder)
-    days = (today - timedelta(days=1), today, today + timedelta(days=1))
+    days = [today + timedelta(days=ahead) for ahead in range(-1, LISTED_AHEAD.days + 1)]
     return {day: holidays.holiday_names(day, events) for day in days}

@@ -5,12 +5,15 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta, tzinfo
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from enum import Enum
 from typing import TypeGuard, overload
 
 _DAY = 24 * 60
 _HALF_DAY = _DAY // 2
+
+# How far ahead buses and trams are listed from their timetables.
+LISTED_AHEAD = timedelta(days=7)
 
 # A clock time, 00:00 to 23:59: the only shape a departure's times may take.
 _CLOCK = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]")
@@ -142,6 +145,10 @@ class Departure:
     skipped_stops: tuple[str, ...] = ()
     coaches: int | None = None
     reason: str | None = None
+    # The day `scheduled` is on, by the board's clock, from a source that looks
+    # days ahead (the timetables). Without it, the time is read as the nearest
+    # such time, within 12 hours.
+    day: date | None = None
 
     def __post_init__(self) -> None:
         # Every time is worked out from these, so one that isn't HH:MM would
@@ -169,6 +176,8 @@ class Departure:
         for name in ("replacement_bus", "ferry", "platform_changed"):
             if not isinstance(getattr(self, name), bool):
                 raise TypeError(f"{name} is not true or false")
+        if self.day is not None and (type(self.day) is not date or not sane_time(datetime.combine(self.day, time()))):
+            raise ValueError(f"day is not a date: {self.day!r}")
         if self.replacement_bus and self.ferry:
             raise ValueError("a departure is a replacement bus or a ferry, not both")
 
@@ -202,11 +211,19 @@ class Departure:
         scheduled_at = clock_at(self.scheduled, near)
         return minutes_apart(scheduled_at, clock_at(self.expected, scheduled_at))
 
+    def _scheduled_at(self, near: datetime) -> datetime:
+        """When it is booked to leave: on its day, or without one the time nearest `near`."""
+        if self.day is None:
+            return clock_at(self.scheduled, near)
+        local = datetime.combine(self.day, time()) + timedelta(minutes=_to_minutes(self.scheduled))
+        return local if near.tzinfo is None else zoned(local, near.tzinfo, near)
+
     def times(self, near: datetime) -> tuple[datetime, datetime | None]:
-        """When it is booked to leave, read as the time nearest `near`, and
+        """When it is booked to leave, read as the time nearest `near`
+        unless it has its day, and
         when it is expected to (nearest the booked time); None when late
         with no time, cancelled, or not known."""
-        scheduled_at = clock_at(self.scheduled, near)
+        scheduled_at = self._scheduled_at(near)
         if self.status is Status.ON_TIME:
             return scheduled_at, scheduled_at
         if self.status is Status.LATE and self.expected:
@@ -238,10 +255,24 @@ class Departure:
         time is different: it goes by its timetable."""
         return self.mode == "train" and self.expected is None and self.status in (Status.LATE, Status.UNKNOWN)
 
-    def is_gone(self, now: str) -> bool:
+    def minutes_until(self, now: str, today: date | None = None) -> int:
+        """Minutes on the clock from `now` (HH:MM, on `today`) until it leaves,
+        negative once it has. Without its day, or `today`, the time is read
+        as the nearest such time, within 12 hours."""
+        if self.day is None or today is None:
+            return minutes_between(now, self._leaves)
+        booked = (self.day - today).days * _DAY + _to_minutes(self.scheduled) - _to_minutes(now)
+        return booked + minutes_between(self.scheduled, self._leaves)
+
+    def is_far(self, now: str, today: date | None = None) -> bool:
+        """Whether it leaves more than 12 hours from now, when its time alone
+        no longer says which day it is."""
+        return self.minutes_until(now, today) > _HALF_DAY
+
+    def is_gone(self, now: str, today: date | None = None) -> bool:
         if self._untimed:
             return False
-        return minutes_between(now, self._leaves) < 0
+        return self.minutes_until(now, today) < 0
 
     def has_left(self, now: datetime, fetched: datetime) -> bool:
         """Like is_gone, but on the calendar: the time is read as the one nearest
@@ -252,7 +283,7 @@ class Departure:
         fetched = fetched.replace(second=0, microsecond=0)
         if self._untimed:
             return now.replace(second=0, microsecond=0) > fetched + HOLD_UNTIMED
-        leaves = fetched + timedelta(minutes=minutes_between(fetched.strftime("%H:%M"), self._leaves))
+        leaves = fetched + timedelta(minutes=self.minutes_until(fetched.strftime("%H:%M"), fetched.date()))
         return leaves < now.replace(second=0, microsecond=0)
 
 
@@ -308,10 +339,15 @@ class Strip:
             raise ValueError(f"at must be on the strip, not {self.at!r}")
 
 
-def strip_key(dep: Departure) -> tuple[str, str, str, str]:
+StripKey = tuple[str, str, str, str, str]
+
+
+def strip_key(dep: Departure) -> StripKey:
     """Which departure a Strip is for: the same train or bus from one fetch to
-    the next, whatever its live time says."""
-    return dep.mode, dep.service, dep.stop or "", dep.scheduled
+    the next, whatever its live time says. With its day, as the same bus can
+    be listed again tomorrow."""
+    return dep.mode, dep.service, dep.stop or "", dep.scheduled, dep.day.isoformat() if dep.day else ""
+
 
 @overload
 def iso(moment: datetime) -> str: ...

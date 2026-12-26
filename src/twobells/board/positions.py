@@ -26,7 +26,7 @@ from datetime import datetime, timedelta
 from typing import Protocol
 
 from ..core.errors import safe_message
-from ..core.model import Strip, strip_key
+from ..core.model import Strip, StripKey, strip_key
 from ..core.polling import PollPolicy
 from ..sources.darwin import DETAILS_TTL, DetailsUnavailable, ServiceDetails, ServiceGone, TrainDetails, train_position
 from .state import MEMORY_ONLY
@@ -38,7 +38,6 @@ MAX_AGE = timedelta(minutes=2)
 # After a failed ask, how long before the trains are asked about again.
 PAUSE = timedelta(seconds=DETAILS_TTL)
 
-StripKey = tuple[str, str, str, str]
 
 
 @dataclass(frozen=True)

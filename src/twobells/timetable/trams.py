@@ -48,6 +48,7 @@ from typing import IO, BinaryIO
 
 from ..core import bounded, files, net
 from ..core.errors import safe_message
+from ..core.model import LISTED_AHEAD
 from .build import TimetableBusy, TimetableTooBig
 from .txc import TimetableError
 
@@ -149,19 +150,21 @@ class TramTimetable:
     def leaving(self, now: datetime, rows: int, directions=None) -> list[tuple[datetime, TramCall]]:
         """The next `rows` calls from `now` (board-local, without a zone) on,
         soonest first, each with when it leaves; yesterday's service day too,
-        for trams after midnight, and tomorrow's within the board's
-        12-hour clock range. With `directions`, only those whose
+        for trams after midnight, and the days ahead until there are
+        `rows`, as far as LISTED_AHEAD. With `directions`, only those whose
         destination has one of them in its name. Two the same (two
         replacement buses at once, say) are one."""
         found = []
         seen = set()
-        until = now + timedelta(hours=12)
-        for back in (1, 0, -1):
-            day = now.date() - timedelta(days=back)
+        until = now + LISTED_AHEAD
+        for ahead in range(-1, LISTED_AHEAD.days + 1):
+            day = now.date() + timedelta(days=ahead)
             midnight = datetime.combine(day, datetime.min.time())
+            if sum(leaves < midnight for leaves, _ in found) >= rows:
+                break  # nothing on this day or after comes before these
             for call in self.calls:
                 leaves = midnight + timedelta(minutes=call.minute)
-                if back == -1 and leaves > until:
+                if leaves > until:
                     break  # calls are in minute order
                 if leaves < now.replace(second=0, microsecond=0):
                     continue

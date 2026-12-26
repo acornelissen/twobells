@@ -1,7 +1,7 @@
 import dataclasses
 import itertools
 import threading
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -2789,3 +2789,23 @@ def test_current_wind_controls_the_rain_angle_and_gusts_independently(wind, gust
     source.error = OSError("offline")
     stale = run_once(board, state, screen, at("08:00")).view
     assert stale.weather_effect is None and not stale.slant_rain and not stale.strong_wind
+
+
+def test_a_bus_days_ahead_stays_on_the_board_until_it_goes():
+    monday = Departure("bus", "237", "Ashton", "07:15", None, Status.UNKNOWN, day=date(2026, 12, 28))
+    fetched = datetime(2026, 12, 26, 19, 37)
+    assert not monday.has_left(fetched, fetched)
+    assert not monday.has_left(datetime(2026, 12, 28, 7, 15), fetched)
+    assert monday.has_left(datetime(2026, 12, 28, 7, 16), fetched)
+
+
+def test_a_bus_days_ahead_does_not_stretch_the_rain_warning():
+    from twobells.board.app import _RAIN_LOOKAHEAD, _rain_until
+    from twobells.core.walk import WalkTimes
+
+    now = datetime(2026, 12, 26, 19, 37)
+    _, _, board, _, _ = setup()
+    board = dataclasses.replace(board, walk=WalkTimes(bus={"*": 5}))
+    tomorrow = Departure("bus", "237", "Ashton", "07:15", None, Status.UNKNOWN, day=date(2026, 12, 27))
+    assert _rain_until(board, [tomorrow], now) == datetime(2026, 12, 27, 7, 15)
+    assert _rain_until(board, [dataclasses.replace(tomorrow, day=date(2026, 12, 28))], now) == now + _RAIN_LOOKAHEAD
