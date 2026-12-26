@@ -3,6 +3,7 @@ import hashlib
 import http.client
 import json
 import os
+import random
 import socket
 import threading
 import time
@@ -1930,11 +1931,27 @@ def test_both_listeners_bind_before_either_serves_and_a_busy_one_names_its_port(
         blocker.server_close()
 
 
+def free_run(count):
+    """The first of `count` free ports in a row, from below those the system
+    hands out (from 32768 on Linux, 49152 on a Mac), so no connection another
+    test makes can take one."""
+    for base in random.sample(range(20000, 32000, count), 50):
+        probes = [socket.socket() for _ in range(count)]
+        try:
+            for port, probe in enumerate(probes, base):
+                probe.bind(("127.0.0.1", port))
+            return base
+        except OSError:
+            continue
+        finally:
+            for probe in probes:
+                probe.close()
+    raise OSError(f"No {count} free ports in a row")
+
+
 def test_a_desktop_takes_the_next_pair_both_free(static_dir):
     app = make_app(static_dir)
-    with socket.socket() as probe:  # a free port, with those after it for the pairs
-        probe.bind(("127.0.0.1", 0))
-        base = probe.getsockname()[1]
+    base = free_run(6)
     blocker = make_server(app, "127.0.0.1", base + 1, role="dashboard")  # the first pair's settings port is taken
     try:
         servers = make_servers(app, "127.0.0.1", base, base + 1, attempts=3)
