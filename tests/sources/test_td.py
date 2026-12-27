@@ -69,3 +69,20 @@ def test_one_sided_berths_and_unrecognised_tables(monkeypatch):
     files.append(b'{"error":[{"message":"not subscribed"}]}')
     with pytest.raises(ValueError):
         td.coverage({"GLO"}, keys)
+
+
+def test_starred_berths_are_literal_identifiers():
+    sample = td.Sample({"A1": td.Traffic()})
+    sample.add(json.dumps({"CA_MSG": CA | {"from": "F*23", "to": "*123"}}).encode(), NOW)
+    assert sample.areas["A1"].steps == 1
+    for berth in ("****", "F**3", "F*23\n", "F*2", "F?23"):
+        sample.add(json.dumps({"CA_MSG": CA | {"from": berth}}).encode(), NOW)
+    assert sample.rejections == {"berth": 5}
+
+
+def test_rejection_counts_never_include_payloads():
+    sample = td.Sample({})
+    for value in (b"private", b'{"private":{}}', b'[]', b'{"CA_MSG":{}}'):
+        sample.add(value, NOW)
+    assert sample.rejections == {"JSON": 1, "message type": 1, "batch size": 1, "area": 1}
+    assert sample.rejected == 4

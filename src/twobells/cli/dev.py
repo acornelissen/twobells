@@ -161,6 +161,8 @@ def _probe_td(args) -> int:
         print("Listening for 10 minutes across the listed areas...", flush=True)
         sample = td.listen(areas, kafka)
         print(f"National feed: {sample.records} records, {sample.rejected} rejected")
+        for reason, count in sorted(sample.rejections.items()):
+            print(f"Rejected ({reason}): {count}")
         for area, traffic in sorted(sample.areas.items()):
             print(f"{area}: {traffic.steps} steps, headcodes: {' '.join(sorted(traffic.headcodes)) or '-'}")
         if sample.records == sample.rejected:

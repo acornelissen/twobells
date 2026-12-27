@@ -109,6 +109,7 @@ def test_kafka_window_cleanup_and_redaction(probe, monkeypatch, capsys, caplog, 
     if not fails:
         assert [call.kwargs["timeout_ms"] for call in consumer.poll.call_args_list] == [1000, 500]
         assert "6 records, 4 rejected" in captured.out and "A1: 2 steps, headcodes: 1G11" in captured.out
+        assert "Rejected (headers): 4" in captured.out
 
 
 def test_missing_optional_client_keeps_coverage(probe, monkeypatch, capsys):

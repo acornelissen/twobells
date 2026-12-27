@@ -9,6 +9,7 @@ import re
 import ssl
 import time
 import zlib
+from collections import Counter
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from importlib import import_module
@@ -22,7 +23,8 @@ _FILE_LIMIT = 64 << 20
 _RECORD_LIMIT = 1 << 20
 _TOPIC = "TD_ALL_SIG_AREA"
 _AREA = re.compile("[A-Z0-9]{2}")
-_BERTH = re.compile("[A-Z0-9]{4}")
+# A star in berths such as F*33 and *571 is literal.
+_BERTH = re.compile("[A-Z0-9]{4}|[A-Z][*][0-9]{2}|[*][0-9]{3}")
 _HEADCODE = re.compile("[0-9][A-Z][0-9]{2}")
 
 
@@ -126,18 +128,29 @@ class Traffic:
     headcodes: set[str] = field(default_factory=set)
 
 
+class _Rejected(ValueError):
+    """Only fixed labels from the parser may reach the probe output."""
+
+
 @dataclass
 class Sample:
     areas: dict[str, Traffic]
     records: int = 0
-    rejected: int = 0
+    rejections: Counter[str] = field(default_factory=Counter)
+
+    @property
+    def rejected(self) -> int:
+        return self.rejections.total()
 
     def add(self, value: bytes, now_ms: int) -> None:
         self.records += 1
         try:
             messages = _messages(value, now_ms)
+        except _Rejected as exc:
+            self.rejections[str(exc)] += 1
+            return
         except (ValueError, RecursionError):
-            self.rejected += 1
+            self.rejections["JSON"] += 1
             return
         for area, descr in messages:
             if area in self.areas:
@@ -152,25 +165,29 @@ class Sample:
 def _messages(value: bytes, now_ms: int) -> list[tuple[str, str]]:
     """Reject a malformed batch as a whole, before counting any of it."""
     if not isinstance(value, bytes) or len(value) > _RECORD_LIMIT:
-        raise ValueError
+        raise _Rejected("record size or type")
     data = json.loads(value.decode())
     batch = data if isinstance(data, list) else [data]
     if not 1 <= len(batch) <= 2000:
-        raise ValueError
+        raise _Rejected("batch size")
     steps = []
     for item in batch:
         if not isinstance(item, dict) or len(item) != 1:
-            raise ValueError
+            raise _Rejected("envelope")
         kind, msg = next(iter(item.items()))
         if not isinstance(msg, dict) or any(isinstance(v, (list, dict)) for v in msg.values()):
-            raise ValueError
+            raise _Rejected("message shape")
         if kind in {"CB_MSG", "CC_MSG", "CT_MSG", "SF_MSG", "SG_MSG", "SH_MSG"}:
             continue
+        if kind != "CA_MSG":
+            raise _Rejected("message type")
         area, stamp = msg.get("area_id"), str(msg.get("time"))
-        if (kind != "CA_MSG" or not isinstance(area, str) or not _AREA.fullmatch(area)
-                or not re.fullmatch("[0-9]{13}", stamp) or abs(int(stamp) - now_ms) > 86_400_000
-                or any(not isinstance(msg.get(k), str) or not _BERTH.fullmatch(msg[k]) for k in ("from", "to"))):
-            raise ValueError
+        if not isinstance(area, str) or not _AREA.fullmatch(area):
+            raise _Rejected("area")
+        if not re.fullmatch("[0-9]{13}", stamp) or abs(int(stamp) - now_ms) > 86_400_000:
+            raise _Rejected("timestamp")
+        if any(not isinstance(msg.get(k), str) or not _BERTH.fullmatch(msg[k]) for k in ("from", "to")):
+            raise _Rejected("berth")
         descr = msg.get("descr")
         steps.append((area, descr if isinstance(descr, str) else ""))
     return steps
@@ -222,7 +239,7 @@ def listen(areas: set[str], settings: dict) -> Sample:
                         headers = record.headers or ()
                         if len(headers) > 32 or sum(len(k.encode()) + len(v or b"") for k, v in headers) > 8192:
                             sample.records += 1
-                            sample.rejected += 1
+                            sample.rejections["headers"] += 1
                         else:
                             sample.add(record.value, now)
             return sample
