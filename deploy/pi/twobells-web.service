@@ -57,6 +57,9 @@ RestrictSUIDSGID=yes
 ProtectProc=invisible
 # Room for Python and two password checks (16 MiB each) at once, no more.
 MemoryMax=128M
+# Keep glibc's mmap threshold at 128 KiB so repeated password checks and
+# snapshot reads can return large buffers instead of growing thread heaps.
+Environment=MALLOC_MMAP_THRESHOLD_=131072
 # The server's threads: one per connection, up to web/server.py's MAX_CONNECTIONS,
 # and a few of its own.
 TasksMax=64

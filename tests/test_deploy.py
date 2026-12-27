@@ -667,6 +667,8 @@ def test_the_settings_service_has_room_for_every_connection_the_server_takes():
     web = _unit("twobells-web.service")
     assert int(web["TasksMax"][0]) >= max(64, dashserver.MAX_CONNECTIONS + 8)
     assert web["MemoryMax"] == ["128M"]
+    # Keep repeated large scrypt and snapshot buffers out of per-thread heaps.
+    assert "MALLOC_MMAP_THRESHOLD_=131072" in web.get("Environment", [])
 
 
 def _timetable_memory(install) -> int:

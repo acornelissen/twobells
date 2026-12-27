@@ -58,6 +58,7 @@ Sign-in, lockout, the task limit and the two-at-a-time password checks apply wha
 - **Check the guard on every Pi.** The [systemd IP firewall](https://man7.org/linux/man-pages/man5/systemd.resource-control.5.html) depends on BPF support. On a Pi Zero W the log can say "Preparation of BPF allow maps failed: Cannot allocate memory". The fetch service's `SocketBindDeny=` can also be unavailable. The nftables guard works independently of both.
 - **The guard needs systemd 254 or later** for `NFTSet=`. Raspberry Pi OS Trixie has it. Bookworm has systemd 252, so the sets stay empty. If the systemd firewall also fails, nothing in the kernel stops the web server connecting out. Check [Network guard](#checking-the-guard) on the Overview after installation and updates.
 - **Memory limits are separate.** If the Pi boots with `cgroup_disable=memory`, systemd cannot enforce the services’ `MemoryMax=` limits. Check `cat /proc/cmdline` even on newer models.
+- The Pi web service keeps glibc's memory mapping threshold at 128 KiB to release large buffers between password checks and dashboard updates. Its memory limit stays at 128 MiB.
 - **By id, not by path:** the guard matches the cgroup by the id systemd reads from the kernel. nft turns a path into an id by its folder's inode number, which on a 32-bit Pi isn't the kernel's id, so a rule by path never matches there.
 
 ## Checking the guard
