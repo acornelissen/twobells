@@ -65,6 +65,7 @@ from ..sources.transportapi import TransportApiBusSource
 from ..sources.weather import OpenMeteoSource
 from ..timetable.route import RouteStop, RouteStrip
 from .app import Board, PagePause, SourceConfig, Tracker, Weather, reset_code_page
+from .busfeed import BusFeed
 from .names import DISPLAY_PANELS, themes_for
 from .positions import Positions, ScreenReports
 from .themes import theme_named, with_text_size
@@ -282,7 +283,8 @@ def _route_stop(line: str, entry) -> RouteStop:
     return RouteStop(name, lat, lon)
 
 
-def _tracker(section: dict, env: Mapping[str, str], bus: PollPolicy) -> Tracker | None:
+def _tracker(section: dict, env: Mapping[str, str], bus: PollPolicy,
+             shared: BodsBusSource | None = None) -> Tracker | None:
     """The route strip page's bus positions, if any routes are set up."""
     routes = table(section, "routes", "[bus.routes]")
     if not routes:
@@ -304,6 +306,8 @@ def _tracker(section: dict, env: Mapping[str, str], bus: PollPolicy) -> Tracker 
     interval = timedelta(seconds=whole(section, "position_interval_seconds", 30, "[bus] "))
     if interval < timedelta(seconds=10):
         raise ConfigError("position_interval_seconds must be at least 10; BODS refreshes every 10 s")
+    if shared is not None:
+        source.shared = lambda: shared.shared_route(box, set(strips), interval)
     # The buses' own windows and holidays: positions are only wanted while buses are.
     return Tracker(source, strips, PollPolicy(bus.windows, interval, bus.holidays))
 
@@ -483,7 +487,12 @@ def settings_from(
         sources.append(bus)
         # Bus positions are only drawn on a screen; e-paper never asks for them.
         if not DISPLAY_PANELS[display].epaper:
-            tracker = _tracker(data["bus"], env, bus.policy)
+            shared = None
+            if (only is None and modes is None and isinstance(bus.source, BodsBusSource)
+                    and os.environ.get("RUNTIME_DIRECTORY") == "/run/twobells-screen"):
+                shared = bus.source
+                shared.read_positions = BusFeed(installs.FETCH_RUNTIME / "snapshots").read
+            tracker = _tracker(data["bus"], env, bus.policy, shared)
     sources = [replace(c, identity=_identity(c, data, timezone)) for c in sources]
     # Nor where each train and bus is; nor does a probe of one source.
     positions = None

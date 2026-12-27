@@ -487,3 +487,53 @@ def test_screen_reports_in_fetch_with_or_without_dashboard(pi, monkeypatch, view
     finally:
         app.stop.set()
         app.run()
+
+
+def test_bus_feed_from_fetch_to_screen_and_back_to_standalone(pi, monkeypatch):
+    from tests.sources import test_bodsbus as buses
+    from twobells.board.config import settings_from
+    from twobells.settings import installs
+
+    store, spool = pi
+    monkeypatch.setattr(installs, "FETCH_RUNTIME", spool.folder)
+    monkeypatch.setenv("BODS_API_KEY", "test")
+    config = f'display = "hdmi-1280x400"\nstate_file = "{store.folder}/state.json"\n'
+    bus = f'''[bus]
+source = "bods"
+operators = ["BNML"]
+[bus.stops]
+A = "{buses.HENRY_A}"
+[bus.routes.341]
+stop = "A"
+stops = [{{name="First",lat=53.443519,lon=-1.95326}}, {{name="Last",lat=53.44384,lon=-1.948999}}]
+'''
+    store.config_path.write_text(config + ON + bus)
+    buses.timetable.save(store.folder, buses.schedule())
+    app = service(pi)
+    calls = []
+
+    def get(url, limit):
+        calls.append(url)
+        return buses.LATE_BUS
+
+    try:
+        assert app._tend()
+        publisher = app.collector.dash.bus
+        monkeypatch.setenv("RUNTIME_DIRECTORY", "/run/twobells-screen")
+        screen = settings_from(store.data(), store.env()).board
+        rows = screen.sources[0].source
+        page = screen.tracker.source
+        for source in (publisher, rows):
+            source._clock = lambda: buses.at(10, 4, 30)
+            source._http_get = get
+        page._http_get = get
+        board = publisher.fetch_live()
+        assert board.vehicles and rows.fetch()[0].expected == "10:05"
+        assert page.fetch() == board.vehicles
+        assert len(calls) == 1
+        store.config_path.write_text(config + OFF + bus)
+        assert not app._tend()
+        assert not (spool.snapshots / "bus-positions.json").exists()
+        assert rows.fetch() and len(calls) == 2
+    finally:
+        app._stop_dashboard()

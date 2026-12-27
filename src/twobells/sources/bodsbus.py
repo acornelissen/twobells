@@ -11,6 +11,8 @@ only costs the delays: the timetabled times are still shown.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import math
 from collections.abc import Callable, Collection, Mapping
@@ -31,6 +33,9 @@ from .bods import MAX_RESPONSE_BYTES, AnswerTooBig, BodsVehicleSource, HttpGetBy
 from .livebus import LiveDeparture, LiveJourney
 
 log = logging.getLogger(__name__)
+
+# Allow a little jitter around the usual 30-second position poll.
+_SHARED_SECONDS = 35
 
 # The timetable is rebuilt weekly; one this old means rebuilding has failed for
 # weeks, and operators may have changed times since.
@@ -182,6 +187,12 @@ class BusBoard:
     public_note: str | None = None
 
 
+@dataclass(frozen=True)
+class PositionBatch:
+    vehicles: list[Vehicle] | None  # None means the request failed, [] means no buses
+    whole: bool  # small boxes need not cover the route page
+
+
 class BodsBusSource:
     """Departures from your stops by timetable and live positions, with an
     optional fallback (TransportAPI) for when there is no usable timetable."""
@@ -204,6 +215,8 @@ class BodsBusSource:
     ) -> None:
         if not stops:
             raise ValueError("At least one stop is required")
+        self.publish_positions: Callable[[str, datetime, PositionBatch], None] | None = None
+        self.read_positions: Callable[[str, datetime, float], PositionBatch | None] | None = None
         self._folder = Path(folder)
         self._stops = dict(stops)
         self._api_key = api_key
@@ -283,16 +296,62 @@ class BodsBusSource:
         """Hits of the fallback's daily allowance the next fetch will use."""
         return self._fallback.cost if self._fallback is not None and self.falling_back else 0
 
+    def _scope(self) -> str:
+        # The same timetable file determines the lines and boxes. Each view
+        # still chooses its own rows and directions. Never include the key.
+        query = [self._loaded[0], self._stops, self._operators]
+        return hashlib.sha256(json.dumps(query, sort_keys=True).encode()).hexdigest()
+
+    def _shared(self, page_interval: timedelta | None = None) -> list[Vehicle] | None:
+        if self.read_positions is None:
+            return None
+        seconds = _SHARED_SECONDS if page_interval is None else min(_SHARED_SECONDS, page_interval.total_seconds())
+        batch = self.read_positions(self._scope(), self._clock(), seconds)
+        if batch is None or (page_interval is not None and not batch.whole):
+            return None
+        if batch.vehicles is None:
+            raise RuntimeError("The shared bus position request failed")
+        return batch.vehicles
+
+    def shared_route(self, box: tuple[float, float, float, float], lines: set[str],
+                     interval: timedelta) -> list[Vehicle] | None:
+        """Only a complete download covering the page can replace its own request."""
+        if self.read_positions is None or self.unusable() is not None:
+            return None
+        schedule = self._loaded[1]
+        if schedule is None:
+            return None
+        area = _box(schedule)
+        west, south, east, north = box
+        if not area or not (area[0] <= west and area[1] <= south and area[2] >= east and area[3] >= north):
+            return None
+        if not lines <= {journey.line for journey in schedule.journeys}:
+            return None
+        return self._shared(interval)
+
+    def _publish(self, vehicles: list[Vehicle] | None) -> None:
+        if self.publish_positions is not None:
+            try:
+                self.publish_positions(self._scope(), self._clock(), PositionBatch(vehicles, self._too_big is None))
+            except Exception as error:  # noqa: BLE001 - the dashboard can still use the download
+                log.warning("Cannot share bus positions: %s", type(error).__name__)
+
     def _vehicles(self, schedule: Schedule) -> tuple[list[Vehicle], str | None, str | None]:
         """Live buses around the timetable's stops, and a note, and the note for
         the public dashboard, if asking failed."""
         box = _box(schedule)
         if box is None:
             return [], None, None
-        lines = {journey.line for journey in schedule.journeys}
         try:
-            return self._live(schedule, box, lines), None, None
+            shared = self._shared()
+            if shared is not None:
+                return shared, None, None
+            lines = {journey.line for journey in schedule.journeys}
+            vehicles = self._live(schedule, box, lines)
+            self._publish(vehicles)
+            return vehicles, None, None
         except Exception as error:  # noqa: BLE001 - without positions, timetabled times still show
+            self._publish(None)
             log.warning("bus: live positions failed, showing timetabled times: %s", safe_message(error))
             return ([], f"Timetabled times only; live positions failed: {safe_message(error)}",
                     f"Timetabled times only; live positions failed: {public_problem(error)}")

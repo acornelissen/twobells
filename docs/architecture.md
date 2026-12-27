@@ -13,6 +13,12 @@ One install is one app with two views of the same departures: the **board** (e-p
 - **`twobells run`:** the board renderer: one tick a minute from a systemd timer on e-paper, or `--loop` on a screen.
 - **`twobells timetable`:** builds the BODS bus timetable for your stops, and the Metrolink tram timetable from TfGM's GTFS for your tram stops, each when due and while a view that is on shows it.
 
+## Shared bus positions
+
+On a Pi with both views running, the fetch service writes the latest BODS positions to `/run/twobells-fetch/snapshots/bus-positions.json` after combining any smaller areas. This private file lives in RAM, separate from the web snapshot. It has a 2 MB limit and contains no API key. The HDMI screen checks the timetable, stops, operators and age before using it. Each view matches vehicles to journeys and chooses rows independently.
+
+An empty list means no buses were found. A failed download replaces the last result with a failure marker so the screen can use the timetable without repeating the request. A missing, invalid or expired file lets the screen poll independently. The route page needs a single area covering all its stops and lines. E-paper and standalone displays continue polling as before.
+
 ## The store
 
 `settings/store.py`: one folder per install holding `settings.toml` (only the keys in `schema.saved_keys`), `secrets.env`, `web.json` (the one password), sign-in sessions, the bus and tram timetables, history and locks. `config.toml` is optional, layered under it. `settings/schema.py` is the registry of every saved setting, by group (general, board, dashboard) and settings page. See [Where things are kept](configuration.md#where-things-are-kept).

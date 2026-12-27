@@ -40,7 +40,9 @@ from functools import partial
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from ..board.busfeed import BusFeed
 from ..board.config import settings_from
+from ..board.names import DISPLAY_PANELS
 from ..board.positions import ScreenReports
 from ..core.errors import ConfigError
 from ..dashboard import trainmap
@@ -56,6 +58,7 @@ from ..settings.store import Store
 from ..setup import discover
 from ..setup.spool.folder import Spool
 from ..setup.spool.worker import Worker
+from ..sources.bodsbus import BodsBusSource
 from ..sources.darwin import DarwinSource
 from ..timetable.routesetup import document_limits
 from . import handoff
@@ -102,6 +105,7 @@ class FetchService:
                                                       while_running=self._searching))
         self.worker = Worker(folder, job_folder=store.folder, load_secrets=store.env, settings=settings,
                              stop=self.stop, on_active=self._active, **worker_options)
+        self._bus_feed: BusFeed | None = None
         self._reports: trainmap.TrainMap | None = None
         self._watch: FileWatch | None = None
         self._history: History | None = None
@@ -228,6 +232,12 @@ class FetchService:
         try:
             hub = Hub(dash.title, dash.walk, tz=ZoneInfo(dash.timezone), row_strips=dash.options.row_strips,
                       show=dash.options.show, scrolling=dash.scrolling, leave=dash.options.leave_modes)
+            if isinstance(dash.bus, BodsBusSource):
+                data = self._store.data()
+                panel = DISPLAY_PANELS.get(data.get("display", "inky"))
+                if panel and not panel.epaper and "board" in views(data, self._install):
+                    self._bus_feed = BusFeed(self._spool.snapshots)
+                    dash.bus.publish_positions = self._bus_feed.publish
             collector = self._make_collector(dash, hub, self._history)
             writer = handoff.SnapshotWriter(hub, self._spool, collector.healthy)
         except BaseException:
@@ -243,6 +253,9 @@ class FetchService:
 
     def _stop_dashboard(self) -> None:
         """Stop the pollers and the writer, if they run, and let go of the lock."""
+        if self._bus_feed is not None:
+            self._bus_feed.close()
+            self._bus_feed = None
         if self._reports is not None:
             self._reports.close()
             self._reports = None

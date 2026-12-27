@@ -200,6 +200,7 @@ class BodsVehicleSource:
         self._base_url = base_url.rstrip("/")
         self._http_get = http_get
         self._now = now
+        self.shared: Callable[[], list[Vehicle] | None] | None = None
         self._purpose = "bus_page" if bus_page else "departures"
 
     def _url(self) -> str:
@@ -213,6 +214,12 @@ class BodsVehicleSource:
         """The box's buses, from an answer of at most `max_bytes` (never more
         than MAX_RESPONSE_BYTES). AnswerTooBig if it is bigger; RuntimeError,
         without the key, for anything else that stops the asking."""
+        if self.shared is not None:
+            vehicles = self.shared()
+            if vehicles is not None:
+                west, south, east, north = self._box
+                return [v for v in vehicles if _line_key(v.line) in self._lines
+                        and west <= v.lon <= east and south <= v.lat <= north]
         max_bytes = min(max_bytes, MAX_RESPONSE_BYTES)
         url = self._url()
         result = "error"
@@ -236,7 +243,7 @@ class BodsVehicleSource:
             log.info("BODS positions purpose=%s result=%s duration_ms=%d",
                      self._purpose, result, round((monotonic() - started) * 1000))
         now = self._now()
-        return [v for v in parse_siri_vm(body) if _line_key(v.line) in self._lines and _fresh(v, now)]
+        return [v for v in parse_siri_vm(body) if _line_key(v.line) in self._lines and fresh(v, now)]
 
 
 def _line_key(line: str) -> str:
@@ -254,6 +261,7 @@ def recorded_time(vehicle: Vehicle) -> datetime | None:
     return when if when.tzinfo is not None else when.replace(tzinfo=UTC)
 
 
-def _fresh(vehicle: Vehicle, now: datetime) -> bool:
+def fresh(vehicle: Vehicle, now: datetime) -> bool:
+    """Check the original tracker time, including when reusing a download."""
     when = recorded_time(vehicle)
     return when is not None and -MAX_AHEAD <= now - when <= MAX_AGE

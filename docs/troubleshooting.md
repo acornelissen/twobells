@@ -110,6 +110,8 @@ For example, `BODS positions purpose=departures result=received duration_ms=425`
 
 Count `result=timeout` against all timing lines for the same service and purpose. Other results are `http_error`, `too_large` and `error`. Count only these INFO lines. A fallback warning does not represent another request. The timing lines omit keys, URLs, route names and coordinates.
 
+When the dashboard and HDMI screen both show BODS buses, the screen reuses the dashboard’s download. Only the service that made the request logs a timing. The screen can still make its own requests at startup, during dashboard quiet hours, or when the latest download is at least 35 seconds old. A recent failed request gives both views timetabled departures. The screen’s bus page also checks that the download covers its routes and is younger than its own polling interval.
+
 ## Logging the screen's timings
 
 `twobells run --loop --timings` logs a line a second: how long that second's board took to make and to show, and how much of the screen changed. It also says when frames are skipped. To have the screen's service run it, give the service a drop-in file with that command. These commands write one with `tee`, so no editor is needed, and restart the screen onto it:
