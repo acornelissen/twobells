@@ -221,6 +221,20 @@ def test_decode_refuses_big_odd_or_deep_bodies():
             decode(body)
 
 
+@pytest.mark.parametrize("leaf", [b"0", b"[]", b"{}"])
+def test_decode_accepts_the_last_level_but_no_child_below_it(leaf):
+    levels = setupapi.MAX_DEPTH - 1
+    assert decode(b"[" * levels + leaf + b"]" * levels)
+    with pytest.raises(Invalid, match="nested too deeply"):
+        decode(b"[" * levels + b'{"extra":' + leaf + b"}" + b"]" * levels)
+
+
+@pytest.mark.parametrize("body", [b"1e999", b'{"coordinates":[0,-1e999]}'])
+def test_decode_rejects_overflow_even_when_the_number_is_valid_json(body):
+    with pytest.raises(Invalid, match="non-finite"):
+        decode(body)
+
+
 # Finding things.
 
 

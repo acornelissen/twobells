@@ -268,8 +268,8 @@ def decode(body: bytes) -> object:
         value = json.loads(body.decode("utf-8"), parse_constant=_no_constant)
     except (ValueError, RecursionError):
         raise Invalid("That request isn't JSON") from None
-    if too_deep(value, MAX_DEPTH):
-        raise Invalid("That request is nested too deeply")
+    if problem := json_problem(value, MAX_DEPTH):
+        raise Invalid(f"That request {problem}")
     return value
 
 
@@ -277,19 +277,28 @@ def _no_constant(name: str):
     raise ValueError(f"{name} is not a number")
 
 
-def too_deep(value, limit: int) -> bool:
-    """Whether anything in `value` is nested more than `limit` deep. Without
-    recursion: json reads deeper than Python can recurse."""
-    waiting = [(value, 1)]
-    while waiting:
-        item, level = waiting.pop()
-        if level > limit:
-            return True
-        if isinstance(item, dict):
-            waiting.extend((v, level + 1) for v in item.values())
-        elif isinstance(item, list):
-            waiting.extend((v, level + 1) for v in item)
-    return False
+def json_problem(value, limit: int) -> str | None:
+    """Check decoded JSON without building a work list for every array.
+    The root counts as level one. Recursion stops at the caller's depth limit.
+    parse_constant catches literal Infinity, but an exponent can overflow too.
+    """
+    if limit < 1:
+        return "is nested too deeply"
+    if type(value) is dict:
+        children = value.values()
+    elif type(value) is list:
+        children = value
+    else:
+        return "has a non-finite number" if type(value) is float and not math.isfinite(value) else None
+    if limit == 1 and children:
+        return "is nested too deeply"
+    for child in children:
+        if type(child) is list or type(child) is dict:
+            if problem := json_problem(child, limit - 1):
+                return problem
+        elif type(child) is float and not math.isfinite(child):
+            return "has a non-finite number"
+    return None
 
 
 def static_files() -> dict[str, Path]:

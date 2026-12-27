@@ -22,7 +22,7 @@ from ...settings.schema import NOC as _NOC
 from ...timetable import routesetup
 from .. import discover, inputs, keytest
 from .. import lookups as setup
-from ..api import too_deep
+from ..api import json_problem
 from ..inputs import MAX_WALK_MINUTES, Invalid
 from ..lookups import Place, Stop
 
@@ -119,8 +119,8 @@ def parse(body: bytes | str, max_depth: int = MAX_DEPTH):
         value = json.loads(text, parse_constant=_no_constant)
     except (ValueError, RecursionError):
         raise Refused("not JSON") from None
-    if too_deep(value, max_depth):
-        raise Refused("nested too deeply")
+    if problem := json_problem(value, max_depth):
+        raise Refused(f"JSON {problem}")
     return value
 
 

@@ -283,6 +283,18 @@ def test_a_bus_map_with_an_overflowing_number_keeps_the_last_good_lookups(spool)
     assert mirror.lookup(BUS_ID) == kept
 
 
+def test_overflow_in_the_displayed_snapshot_cannot_interrupt_the_mirror(spool):
+    data = good_file(spool)
+    mirror = mirror_of(spool)
+    assert mirror.check()
+    kept = mirror.current()
+    data["version"] += 1
+    data["snapshot"]["buses"]["rows"][0]["lat"] = "overflow"
+    put(spool, raw=json.dumps(data).replace('"overflow"', '-1e999').encode())
+    assert not mirror.check()
+    assert mirror.current() == kept
+
+
 def test_age_and_health_follow_the_files_made(spool):
     clock = Clock()
     good_file(spool, clock)
