@@ -126,6 +126,45 @@ def test_pygame_screen_shows_a_frame_headless(monkeypatch):
         pygame.display.quit()
 
 
+@pytest.mark.parametrize("rotate, accent", [(0, "yellow"), (90, "red"), (180, "yellow"), (270, "red")])
+def test_native_screen_blits_one_byte_per_pixel_for_boards_and_changes(monkeypatch, rotate, accent):
+    pygame = pytest.importorskip("pygame")
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    from twobells.board.panel import Panel
+
+    panel = Panel.sized("test", 201, 100, epaper=False)
+    display = ScreenDisplay(accent=accent, rotate=rotate, panel=panel)
+    reference = FakeScreen()
+    rgb = ScreenDisplay(accent=accent, rotate=rotate, panel=panel, screen=reference)
+    sizes = []
+    frombuffer = pygame.image.frombuffer
+
+    def indexed(data, size, mode):
+        assert mode == "P" and len(data) == size[0] * size[1]
+        sizes.append(size)
+        return frombuffer(data, size, mode)
+
+    monkeypatch.setattr(pygame.image, "frombuffer", indexed)
+    try:
+        board = board_image(display)
+        for index in range(7):
+            board.putpixel((index, 0), index)
+        display.show(board)
+        changed = board.copy()
+        changed.putpixel((12, 31), display.palette.accent)
+        display.show(changed)
+        rgb.show(changed)
+        expected = reference.frames[0]
+        assert sizes == [expected.size, (1, 1)]
+        surface = pygame.display.get_surface()
+        rect = pygame.Rect((0, 0), expected.size)
+        rect.x = (surface.get_width() - expected.width) // 2
+        rect.y = (surface.get_height() - expected.height) // 2
+        assert pygame.image.tobytes(surface.subsurface(rect), "RGB") == expected.tobytes()
+    finally:
+        pygame.display.quit()
+
+
 def test_without_pygame_the_error_says_how_to_install_it(monkeypatch):
     import builtins
 

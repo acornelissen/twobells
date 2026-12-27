@@ -102,7 +102,7 @@ class Screen(Protocol):
 class PygameScreen:
     """Full screen at the display's own resolution, the frame centred on it."""
 
-    def __init__(self) -> None:
+    def __init__(self, colours: list[int] | None = None) -> None:
         try:
             import pygame  # imported lazily: only needed on a board with a screen
         except ImportError:
@@ -113,14 +113,24 @@ class PygameScreen:
         pygame.display.init()
         pygame.mouse.set_visible(False)
         self._pygame = pygame
+        self._palette = list(zip(colours[::3], colours[1::3], colours[2::3], strict=True)) if colours else None
         self._surface = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
         self._noted = False  # said once, at the first frame, if it doesn't fit
         self._origin = (0, 0)  # where the frame's top left is on the screen
 
+    def _pixels(self, image: Image):
+        # SDL can blit palette indices straight onto the display. The temporary
+        # surface shares Pillow's byte string and is only ever a blit source.
+        if self._palette is None:
+            return self._pygame.image.frombuffer(image.tobytes(), image.size, "RGB")
+        pixels = self._pygame.image.frombuffer(image.tobytes(), image.size, "P")
+        pixels.set_palette(self._palette)
+        return pixels
+
     def blit(self, image: Image) -> None:
         pygame = self._pygame
         pygame.event.pump()  # keeps the window alive and touch events from queueing up
-        frame = pygame.image.frombytes(image.tobytes(), image.size, "RGB")
+        frame = self._pixels(image)
         width, height = self._surface.get_size()
         if not self._noted:
             self._noted = True
@@ -145,7 +155,7 @@ class PygameScreen:
         rects = []
         for image, at in parts:
             x, y = self._origin[0] + at[0], self._origin[1] + at[1]
-            self._surface.blit(pygame.image.frombytes(image.tobytes(), image.size, "RGB"), (x, y))
+            self._surface.blit(self._pixels(image), (x, y))
             rects.append(pygame.Rect(x, y, image.width, image.height))
         pygame.display.update(rects)
 
@@ -161,6 +171,7 @@ class ScreenDisplay:
         self.palette = SCREEN_PALETTE
         self._colours = panel_colours(self.palette, accent)
         self._rotate = rotate
+        self._indexed = screen is None  # an injected screen still receives RGB
         self._screen = screen
         self._scroller = Scroller()
         self._animated: Frame | None = None
@@ -213,14 +224,16 @@ class ScreenDisplay:
 
     def _screen_now(self) -> Screen:
         if self._screen is None:
-            self._screen = PygameScreen()
+            self._screen = PygameScreen(self._colours)
         return self._screen
 
     def _turned(self, image: Image) -> Image:
-        """`image` in screen colours, turned clockwise to match how the screen is mounted."""
-        frame = image.copy()
-        frame.putpalette(self._colours)
-        frame = frame.convert("RGB")
+        """Turn clockwise for the mounting. Only the native screen takes palette indices."""
+        frame = image
+        if not self._indexed:
+            frame = image.copy()
+            frame.putpalette(self._colours)
+            frame = frame.convert("RGB")
         return frame.rotate(-self._rotate, expand=True) if self._rotate else frame
 
     def _turned_at(self, box: Box) -> tuple[int, int]:
