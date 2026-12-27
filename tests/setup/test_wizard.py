@@ -512,6 +512,7 @@ def test_targets_are_big_enough():
     assert "min-height: 2.75rem" in button and "min-width: 2.75rem" in button
     assert re.search(r"\.option \{[^}]*min-height: 2\.75rem", css)
     assert re.search(r"\.option input \{[^}]*width: 1\.5rem; height: 1\.5rem", css)  # 24 px
+    assert re.search(r"\.links a \{[^}]*display: inline-block;[^}]*min-height: 1\.5rem", css)
 
 
 def test_page_headers_allow_only_what_the_page_needs():
