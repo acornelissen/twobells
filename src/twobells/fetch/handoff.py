@@ -41,7 +41,6 @@ from __future__ import annotations
 
 import json
 import logging
-import marshal
 import math
 import os
 import re
@@ -57,16 +56,16 @@ from ..dashboard.collector import HEALTHY_AGE
 from ..dashboard.snapshot import PARTS, Hub, encode, first_version
 from ..settings import modes as mode_list
 from ..settings import show as show_items
+from ..setup.api import json_problem
 from ..setup.spool.checks import (
     CLOCK_SKEW_S,
     Refused,
-    check_dict,
     check_int,
     check_num,
     check_obj,
     check_str,
     decode_utf8,
-    parse,
+    strict_decoder,
 )
 from ..setup.spool.folder import Spool
 from ..setup.spool.runner import ACTIVE_EVERY_S, Poster
@@ -117,9 +116,84 @@ def _lookup(value, name: str) -> None:
                 raise Refused(f"{name} has a history {field} that isn't text")
 
 
-def check(data, now: float) -> dict:
+class _SnapshotReader:
+    """Read the envelope and its two lookup tables one member at a time.
+    Let the JSON decoder find the end of each value, even inside quoted text.
+    """
+
+    def __init__(self, text: str) -> None:
+        self._text = text
+        self._pos = 0
+        self._decoder = strict_decoder()
+
+    def _space(self) -> None:
+        while self._pos < len(self._text) and self._text[self._pos] in " \t\r\n":
+            self._pos += 1
+
+    def _take(self, token: str) -> bool:
+        self._space()
+        if not self._text.startswith(token, self._pos):
+            return False
+        self._pos += 1
+        return True
+
+    def _value(self, depth: int):
+        value, self._pos = self._decoder.raw_decode(self._text, self._pos)
+        if problem := json_problem(value, MAX_DEPTH - depth):
+            raise Refused(f"JSON {problem}")
+        return value
+
+    def _row(self, table: str) -> str | dict:
+        start = self._pos
+        row = self._value(2)
+        _lookup(row, table)
+        # Empty rows must fall back to the previous generation. Share large maps
+        # across connections instead of expanding a separate copy for each.
+        if not row or self._pos - start > 64 * 1024:
+            return row
+        return self._text[start:self._pos]
+
+    def _object(self, table: str | None = None) -> dict:
+        if not self._take("{"):
+            raise Refused("expected an object")
+        result = {}
+        if self._take("}"):
+            return result
+        while True:
+            self._space()
+            if not self._text.startswith('"', self._pos):
+                raise Refused("expected a field name")
+            key, self._pos = self._decoder.raw_decode(self._text, self._pos)
+            if key in result or not self._take(":"):
+                raise Refused("repeated or malformed field")
+            self._space()
+            if table is None:
+                if key not in _FIELDS:
+                    raise Refused("unexpected field")
+                result[key] = self._object(key) if key in ("lookups", "previous") else self._value(1)
+            else:
+                if len(result) >= MAX_LOOKUPS or not _HEX16.fullmatch(key):
+                    raise Refused(f"{table} has too many rows or an invalid id")
+                result[key] = self._row(table)
+            if self._take("}"):
+                return result
+            if not self._take(","):
+                raise Refused("expected a comma")
+
+    def read(self) -> dict:
+        try:
+            top = self._object()
+        except (ValueError, RecursionError):
+            raise Refused("not JSON") from None
+        self._space()
+        if self._pos != len(self._text):
+            raise Refused("trailing data")
+        return check_obj(top, _FIELDS)
+
+
+def check(text: str, now: float) -> dict:
     """The snapshot file's contents, checked; Refused, naming the field, if they don't fit."""
-    top = check_obj(data, _FIELDS)
+    top = _SnapshotReader(text).read()
     if type(top["v"]) is not int or top["v"] != VERSION:
         raise Refused("v isn't this version")
     check_str(top["run"], "run", 16, 16)
@@ -143,11 +217,6 @@ def check(data, now: float) -> dict:
             mode_list.leave_checked(snapshot[_LEAVE], "")
         except ValueError:
             raise Refused("leave_modes isn't a list of modes") from None
-    for name in ("lookups", "previous"):
-        for key, value in check_dict(top[name], name, MAX_LOOKUPS).items():
-            if not _HEX16.fullmatch(key):
-                raise Refused(f"{name} has a row id in the wrong form")
-            _lookup(value, name)
     if top["area"] is not None and not isinstance(top["area"], dict):
         raise Refused("area isn't an object")
     if not isinstance(top["healthy"], bool):
@@ -214,31 +283,6 @@ class SnapshotWriter:
             self._thread.join(timeout)
 
 
-class _PackedRow:
-    """An in-process copy of a checked JSON row. Never read marshal data from the spool."""
-
-    __slots__ = ("_data",)
-
-    def __init__(self, row: dict) -> None:
-        self._data = marshal.dumps(row)
-
-    def small(self) -> bool:
-        return len(self._data) <= 64 * 1024
-
-    def unpack(self) -> dict:
-        return marshal.loads(self._data)  # noqa: S302 - only bytes from our own dumps above
-
-
-def _compact(rows: dict) -> None:
-    """Avoid retaining two generations of expanded map points or formatting every float as text."""
-    for key, row in rows.items():
-        if not row:  # An empty row must still fall back to the previous generation.
-            continue
-        packed = _PackedRow(row)
-        if packed.small():  # Share large rows rather than expanding a copy per connection.
-            rows[key] = packed
-
-
 class SnapshotMirror:
     """The fetch service's snapshot, read from the spool, for the web server
     on a Pi: a snapshot.SnapshotSource, as the Hub is elsewhere. Until the
@@ -270,8 +314,8 @@ class SnapshotMirror:
         shown = json.loads(placeholder.current()[1])
         self._version = shown["version"] = first_version(clock())  # its own, from when this run started
         self._body = encode(shown).encode("ascii")
-        self._lookups: dict[str, _PackedRow | dict] = {}
-        self._previous: dict[str, _PackedRow | dict] = {}
+        self._lookups: dict[str, str | dict] = {}
+        self._previous: dict[str, str | dict] = {}
         self._area: dict | None = None
         self._shown: tuple[str, int] | None = None  # the (run, version) on show
         self._made: float | None = None
@@ -301,13 +345,11 @@ class SnapshotMirror:
             body = Spool.read(self._path, MAX_SNAPSHOT_BYTES, delete=False)
             if body is None:
                 return False
-            # Release the raw file before expanding up to 4 MiB of JSON into objects.
+            # Release the raw bytes before reading the lookup tables.
             text = decode_utf8(body)
             del body
-            found = check(parse(text, MAX_DEPTH), self._clock())
+            found = check(text, self._clock())
             del text
-            _compact(found["lookups"])
-            _compact(found["previous"])
         except Refused as why:
             log.warning("Refused the fetch service's snapshot: %s; the last one stays", why)
             return False
@@ -382,7 +424,7 @@ class SnapshotMirror:
     def lookup(self, row_id: str) -> dict | None:
         with self._lock:
             row = self._lookups.get(row_id) or self._previous.get(row_id)
-        return row.unpack() if isinstance(row, _PackedRow) else row
+        return json.loads(row) if isinstance(row, str) else row
 
     def get(self, name: str) -> dict | None:
         with self._lock:

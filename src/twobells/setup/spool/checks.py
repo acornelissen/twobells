@@ -105,6 +105,11 @@ def _no_constant(name: str):
     raise ValueError(f"{name} is not a number")
 
 
+def strict_decoder() -> json.JSONDecoder:
+    """For reading one JSON value at a time with the spool's number rules."""
+    return json.JSONDecoder(parse_constant=_no_constant)
+
+
 def decode_utf8(body: bytes) -> str:
     try:
         return body.decode("utf-8")
@@ -116,7 +121,7 @@ def parse(body: bytes | str, max_depth: int = MAX_DEPTH):
     """Strict JSON: UTF-8, no NaN or Infinity, no deeper than `max_depth`."""
     try:
         text = decode_utf8(body) if isinstance(body, bytes) else body
-        value = json.loads(text, parse_constant=_no_constant)
+        value = strict_decoder().decode(text)
     except (ValueError, RecursionError):
         raise Refused("not JSON") from None
     if problem := json_problem(value, max_depth):

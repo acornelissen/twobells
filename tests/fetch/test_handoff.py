@@ -261,6 +261,64 @@ def test_lookups_previous_and_the_area_come_through(spool):
     assert mirror.get("area") == AREA and mirror.get("other") is None
 
 
+@pytest.mark.parametrize("duplicate", ["lookups", BUS_ID])
+def test_repeated_snapshot_fields_and_row_ids_are_refused(spool, duplicate):
+    data = good_file(spool)
+    mirror = mirror_of(spool)
+    assert mirror.check()
+    kept = mirror.current()
+    key = json.dumps(duplicate) + ":"
+    raw = json.dumps(data).replace(key, key + "{}, " + key, 1)
+    put(spool, raw=raw.encode())
+    assert not mirror.check()
+    assert mirror.current() == kept
+
+
+def test_lookup_rows_keep_quoted_delimiters_and_accept_json_whitespace(spool):
+    data = good_file(spool)
+    data["lookups"][BUS_ID]["bus"]["destination"] = 'Café "}, {"previous": \\'
+    text = json.dumps(data, indent=2, ensure_ascii=False, sort_keys=True)
+    put(spool, raw=("\t" + text + "\r\n").encode())
+    mirror = mirror_of(spool)
+    assert mirror.check()
+    assert mirror.lookup(BUS_ID) == data["lookups"][BUS_ID]
+    assert mirror.lookup(OLD_ID) == data["previous"][OLD_ID]
+
+
+@pytest.mark.parametrize("change", [
+    lambda text: text + "{}",
+    lambda text: text[:-1] + ",}",
+    lambda text: text.replace('"lookups":', '"lookups"', 1),
+    lambda text: text.replace('"lookups": {', '"lookups": {,', 1),
+    lambda text: text.replace('}, "previous":', ',}, "previous":', 1),
+    lambda text: text.replace('}, "previous":', '} "previous":', 1),
+    lambda text: text.replace('"previous":', '"previous":\u00a0', 1),
+    lambda text: text.split('"previous":')[0] + '"previous":',
+])
+def test_malformed_snapshot_boundaries_keep_the_last_good_snapshot(spool, change):
+    data = good_file(spool)
+    mirror = mirror_of(spool)
+    assert mirror.check()
+    kept = mirror.current()
+    put(spool, raw=change(json.dumps(data)).encode())
+    assert not mirror.check()
+    assert mirror.current() == kept
+
+
+def test_lookup_depth_includes_the_envelope_and_table(spool):
+    data = good_file(spool)
+    bus = data["lookups"][BUS_ID]["bus"]
+    bus["path"] = _deep(handoff.MAX_DEPTH - 5)
+    put(spool, data)
+    mirror = mirror_of(spool)
+    assert mirror.check()
+    kept = mirror.lookup(BUS_ID)
+    bus["path"] = [bus["path"]]
+    put(spool, data)
+    assert not mirror.check()
+    assert mirror.lookup(BUS_ID) == kept
+
+
 def test_compact_map_rows_preserve_json_values_across_lookups(spool):
     data = good_file(spool)
     row = data["lookups"][BUS_ID]
