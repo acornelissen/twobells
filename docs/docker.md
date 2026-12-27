@@ -139,12 +139,14 @@ Container Station can't change an application's settings in place: to update, us
 
 ```bash
 VERSION=0.11.0
-cd /tmp
 base="https://github.com/acornelissen/twobells/releases/download/v$VERSION"
-curl -fLO "$base/twobells-$VERSION.tar.gz"
-curl -fLO "$base/SHA256SUMS"
+work=$(mktemp -d) && cd "$work" &&
+curl -fLO "$base/twobells-$VERSION.tar.gz" &&
+curl -fLO "$base/SHA256SUMS" &&
 curl -fLO "$base/SHA256SUMS.sigstore.json"
 ```
+
+If a download fails, stop here. Run the following checks in the same temporary directory.
 
 Unraid comes without cosign. Where cosign 2.5 or later is installed (on Unraid, or on another computer you copy `SHA256SUMS` and `SHA256SUMS.sigstore.json` to), check that this project's release workflow signed that `SHA256SUMS` for that version; it must say `Verified OK`:
 
@@ -154,16 +156,17 @@ cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-Without cosign, only the SHA-256 below is checked. That catches a damaged download but not a forged one, as `SHA256SUMS` comes from the same place as the tarball. Then check the tarball against `SHA256SUMS` and take the template out of it; nothing after `sha256sum` runs unless it says `OK`:
+Without cosign, only the SHA-256 below is checked. That catches a damaged download but not a forged one, as `SHA256SUMS` comes from the same place as the tarball. The following commands extract the template only if the tarball's SHA-256 and filename match an entry in `SHA256SUMS`.
 
 ```bash
-sha256sum --check --ignore-missing SHA256SUMS &&
+sum=$(sha256sum "twobells-$VERSION.tar.gz") &&
+  grep -Fx -- "$sum" SHA256SUMS &&
   tar -xzf "twobells-$VERSION.tar.gz" "twobells-$VERSION/deploy/unraid/twobells.xml" &&
   sed "s/X\.Y\.Z/$VERSION/" "twobells-$VERSION/deploy/unraid/twobells.xml" \
-    > /boot/config/plugins/dockerMan/templates-user/my-twobells.xml
-mkdir -p /mnt/user/appdata/twobells
-chown 10001:10001 /mnt/user/appdata/twobells
-chmod 700 /mnt/user/appdata/twobells
+    > /boot/config/plugins/dockerMan/templates-user/my-twobells.xml &&
+  mkdir -p /mnt/user/appdata/twobells &&
+  chown 10001:10001 /mnt/user/appdata/twobells &&
+  chmod 700 /mnt/user/appdata/twobells
 ```
 
 The `sed` puts the version in the template's image tag (its **Repository**).

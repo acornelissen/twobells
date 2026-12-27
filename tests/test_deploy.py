@@ -2957,14 +2957,15 @@ def test_the_guide_installs_a_pi_from_a_checked_release():
     block = re.search(rf"```bash\nVERSION={re.escape(version)}\n(.*?)```", PI_GUIDE, re.S).group(1)
     assert f'base="https://github.com/{REPO}/releases/download/v$VERSION"' in block
     for name in ("twobells-$VERSION.tar.gz", "SHA256SUMS", "SHA256SUMS.sigstore.json"):
-        assert f'curl -fLO "$base/{name}"' in block
+        assert f'curl -fLO "$base/{name}" &&' in block
     # Nothing is unpacked or run unless the sum is right, even pasted as a block.
-    last = block[block.rindex("sha256sum "):]
+    last = block[block.rindex("sum=$("):]
     steps = [step.strip() for step in last.split("&&")]
-    assert steps == ["sha256sum --check --ignore-missing SHA256SUMS", 'tar -xzf "twobells-$VERSION.tar.gz"',
+    assert steps == ['sum=$(sha256sum "twobells-$VERSION.tar.gz")', 'grep -Fx -- "$sum" SHA256SUMS',
+                     'tar -xzf "twobells-$VERSION.tar.gz"',
                      'cd "twobells-$VERSION"', "sudo ./deploy/pi/install.sh"]
     # And not unless cosign says the release workflow signed SHA256SUMS first, in the same block.
-    signature = block[block.index("cosign verify-blob "):block.rindex("sha256sum ")]
+    signature = block[block.index("cosign verify-blob "):block.rindex("sum=$(")]
     assert signature.startswith("cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \\\n")
     assert signature.rstrip().endswith(" &&") and signature.count("&&") == 1
     assert block.index('curl -fLO "$base/SHA256SUMS.sigstore.json"') < block.index("cosign verify-blob ")
@@ -2980,24 +2981,52 @@ def test_the_release_notes_check_the_signature_before_the_sum():
     notes = RELEASE[RELEASE.index('cat > "$RUNNER_TEMP/notes.md" <<EOF'):RELEASE.index("\n          EOF\n")]
     pi = notes[notes.index("## Install on a Raspberry Pi"):notes.index("## Container")]
     for name in ("twobells-$VERSION.tar.gz", "SHA256SUMS", "SHA256SUMS.sigstore.json"):
-        assert f"curl -fLO $base/{name}\n" in pi
+        assert f"curl -fLO $base/{name} &&\n" in pi
     chain = pi[pi.index("cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json"):]
     steps = [step.strip() for step in chain[:chain.index("\\`\\`\\`")].split("&&")]
     assert steps[0].startswith("cosign verify-blob") and "--certificate-identity $identity" in steps[0]
-    assert steps[1:] == ["sha256sum --check --ignore-missing SHA256SUMS", "tar -xzf twobells-$VERSION.tar.gz",
+    assert steps[1:] == [r'sum=\$(sha256sum twobells-$VERSION.tar.gz)', r'grep -Fx -- "\$sum" SHA256SUMS',
+                         "tar -xzf twobells-$VERSION.tar.gz",
                          "cd twobells-$VERSION", "sudo ./deploy/pi/install.sh"]
     assert "docs/install-pi.md#install-cosign" in pi
+
+
+def test_only_the_requested_tarball_can_pass_the_checksum_step(tmp_path):
+    import subprocess
+
+    if not shutil.which("sha256sum"):
+        pytest.skip("no sha256sum here")
+    # Even a valid signed list might cover other files in the same folder.
+    version = "1.2.3"
+    name = f"twobells-{version}.tar.gz"
+    (tmp_path / name).write_bytes(b"sample")
+    (tmp_path / "other").write_bytes(b"other")
+    for guide in (PI_GUIDE, DOCKER_DOCS):
+        block = next(b for b in re.findall(r"```bash\n(.*?)```", guide, re.S) if "tar -xzf" in b)
+        check = block[block.index("sum=$("):block.index("tar -xzf")]
+        script = f"VERSION={version}\n" + check + "true"
+        for listed in ("other", name):
+            sums = subprocess.check_output(["sha256sum", listed], cwd=tmp_path)
+            (tmp_path / "SHA256SUMS").write_bytes(sums)
+            result = subprocess.run(["bash", "-c", script], cwd=tmp_path)
+            assert (result.returncode == 0) == (listed == name)
 
 
 def test_the_guide_installs_the_cosign_the_release_signs_with_checked_against_its_sums():
     signing = set(re.findall(r"cosign-release: (v\S+)", RELEASE))
     block = re.search(r"```bash\nCOSIGN=(\S+)\n(.*?)```", PI_GUIDE, re.S)
     assert signing == {f"v{block.group(1)}"}
-    steps = [step.strip() for step in block.group(2)[block.group(2).index("sha256sum "):].split("&&")]
-    assert steps[0] == "sha256sum --check --ignore-missing cosign_checksums.txt"
-    assert steps[1].startswith('sudo apt-get install -y "./$deb"')
-    for url in re.findall(r'curl -fLO "(\S+)"', block.group(2)):
-        assert url.startswith("https://github.com/sigstore/cosign/releases/download/v$COSIGN/"), url
+    # An unrelated file can satisfy --ignore-missing even if the package is absent from the list.
+    base = "https://github.com/sigstore/cosign/releases/download/v$COSIGN"
+    steps = [step.strip() for step in block.group(2)[block.group(2).index("curl "):].split("&&")]
+    assert steps == [
+        f'curl -fLO "{base}/$deb"',
+        f'curl -fLO "{base}/cosign_checksums.txt"',
+        'sum=$(sha256sum "$deb")',
+        'grep -Fx -- "$sum" cosign_checksums.txt',
+        'sudo apt-get install -y "./$deb"',
+        "cosign version\n)",
+    ]
 
 
 # The published image: the same lock-down as docker-compose.yml, wherever it runs.

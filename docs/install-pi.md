@@ -26,12 +26,20 @@ On a Pi 2 or later, or a Zero 2 W, install sigstore's package for the Pi, checke
 ```bash
 COSIGN=3.1.3
 deb="cosign_${COSIGN}_$(dpkg --print-architecture).deb"
-curl -fLO "https://github.com/sigstore/cosign/releases/download/v$COSIGN/$deb"
-curl -fLO "https://github.com/sigstore/cosign/releases/download/v$COSIGN/cosign_checksums.txt"
-sha256sum --check --ignore-missing cosign_checksums.txt &&
-  sudo apt-get install -y "./$deb"
-cosign version
+(
+  dir=$(mktemp -d) || exit 1
+  trap 'rm -rf -- "$dir"' EXIT
+  cd "$dir" &&
+  curl -fLO "https://github.com/sigstore/cosign/releases/download/v$COSIGN/$deb" &&
+  curl -fLO "https://github.com/sigstore/cosign/releases/download/v$COSIGN/cosign_checksums.txt" &&
+  sum=$(sha256sum "$deb") &&
+  grep -Fx -- "$sum" cosign_checksums.txt &&
+  sudo apt-get install -y "./$deb" &&
+  cosign version
+)
 ```
+
+If the package name and SHA-256 match, the command prints both before installing. If you don't see the cosign version at the end, stop here.
 
 [Sigstore's install guide](https://docs.sigstore.dev/cosign/system_config/installation/) has other ways to install it, and how to check cosign's own signature.
 
@@ -44,21 +52,22 @@ Download a release's tarball, `SHA256SUMS` and its signature from the [releases 
 ```bash
 VERSION=0.11.0
 base="https://github.com/acornelissen/twobells/releases/download/v$VERSION"
-curl -fLO "$base/twobells-$VERSION.tar.gz"
-curl -fLO "$base/SHA256SUMS"
-curl -fLO "$base/SHA256SUMS.sigstore.json"
+curl -fLO "$base/twobells-$VERSION.tar.gz" &&
+curl -fLO "$base/SHA256SUMS" &&
+curl -fLO "$base/SHA256SUMS.sigstore.json" &&
 cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
   --certificate-identity "https://github.com/acornelissen/twobells/.github/workflows/release.yml@refs/tags/v$VERSION" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com &&
-  sha256sum --check --ignore-missing SHA256SUMS &&
+  sum=$(sha256sum "twobells-$VERSION.tar.gz") &&
+  grep -Fx -- "$sum" SHA256SUMS &&
   tar -xzf "twobells-$VERSION.tar.gz" &&
   cd "twobells-$VERSION" &&
   sudo ./deploy/pi/install.sh
 ```
 
-`cosign` must say `Verified OK`: this project's release workflow made that `SHA256SUMS` for that version. Then `sha256sum` must say `OK`: the tarball is the one `SHA256SUMS` names. If either doesn't, nothing after it runs: delete the download and don't run anything from it. Nothing is ever piped from the internet into `sudo bash`.
+`cosign` must say `Verified OK`: this project's release workflow made that `SHA256SUMS` for that version. The next check prints the tarball's SHA-256 and filename only if both match that signed list. If either doesn't, nothing after it runs: delete the download and don't run anything from it. Nothing is ever piped from the internet into `sudo bash`.
 
-On a Pi that can't run cosign, download the three files on another computer and run the `cosign verify-blob` command there. Copy the files you checked to the Pi, and run the block there from the `sha256sum` line.
+On a Pi that can't run cosign, download the three files on another computer and run the `cosign verify-blob` command there. Copy the files you checked to the Pi, and run the block there from the `sum=$(sha256sum ...)` line with `VERSION` set as above.
 
 A copy of the repo works the same way: `sudo ./deploy/pi/install.sh` from its folder.
 
