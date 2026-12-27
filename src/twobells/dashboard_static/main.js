@@ -11,6 +11,7 @@ import {
   applyRowStrips, lastBuses, renderBuses, renderTrains, renderTrams, stopNames, tickBoards,
   toggleMore,
 } from "./board.js";
+import { tickSignals } from "./extras.js";
 import { tickStrips } from "./strip.js";
 import { renderWeather } from "./weather.js";
 import { noteSnapshot } from "./live.js";
@@ -151,6 +152,7 @@ function tick() {
   renderConnection();
   if (!snapshot) return;
   if (tickBoards()) redrawBoards();
+  tickSignals();
   tickStrips(new Map([...rowsById].map(([id, e]) => [id, e.row])), parseAt(snapshot.generated_at));
   attempt("next to catch", () => renderHero(rowsById, heroContext()));
   if (!kiosk) {

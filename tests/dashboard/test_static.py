@@ -6488,3 +6488,30 @@ def test_area_map_mixes_train_reports_with_existing_buses():
     assert found["before"] == len(area["vehicles"]) + 1
     assert "2G43" in found["list"] and area["vehicles"][0]["line"] in found["list"]
     assert found["after"] == len(area["vehicles"])
+
+
+@needs_node
+def test_signal_on_board_and_sheet_expires_without_losing_headcode_or_darwin():
+    found = run_js(_boards() + """
+        import { trainJourney, trainSummary } from "./train.js";
+        import { now } from "./time.js";
+        const row = snapshot.trains.rows[0];
+        const stamp = now() / 1000;
+        row.signal = { headcode: "2G43", station: "Dinting", timestamp: stamp - 20 };
+        const read = () => {
+          renderTrains(snapshot, alerts);
+          return { board: said(bodyRows("trains-board")[0]),
+                   sheet: said(h("div", {}, trainSummary(row), trainJourney(row, "Glossop"))) };
+        };
+        const fresh = read();
+        row.signal.timestamp = stamp - 300;
+        const old = read();
+        row.status = "cancelled";
+        const cancelled = read();
+        console.log(JSON.stringify({fresh, old, cancelled, where: row.position.where}));
+    """)
+    for place in ("board", "sheet"):
+        assert "2G43" in found["fresh"][place] and "near dinting" in found["fresh"][place].lower()
+        assert "2G43" in found["old"][place] and "near dinting" not in found["old"][place].lower()
+        assert found["where"] in found["old"][place]
+        assert "2G43" not in found["cancelled"][place]

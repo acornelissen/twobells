@@ -18,7 +18,7 @@ from datetime import date
 from PIL import Image, ImageDraw, ImageFilter
 
 from ..core import words
-from ..core.model import Strip
+from ..core.model import SignalText, Strip
 from ..settings import modes as mode_list
 from .dotfont import HEIGHT as GLYPH_H
 from .dotfont import SUB, SUB_HEIGHT, TINY, TINY_HEIGHT, DotFont
@@ -318,6 +318,9 @@ def _add_strip(layout: SignLayout, row: Row, strip_x: float, y: int, end: float,
     """The row's little line at `strip_x`, then its where words, up to the
     section's next column at `end`. A row without one leaves the space blank."""
     if row.strip is None:
+        return
+    if isinstance(row.strip, SignalText):
+        layout.fit(strip_x, y, row.strip.where, end - _WHERE_GAP - strip_x, inverted)
         return
     layout.strips.append(StripMark(strip_x, y, row.strip, train, inverted))
     words_x = strip_x + STRIP_WIDTH + _COL_GAP

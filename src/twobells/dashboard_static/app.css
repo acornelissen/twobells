@@ -1848,3 +1848,8 @@ button.foot-link { background: none; border: none; padding: 0; font-size: inheri
   box-shadow: 0 1px 4px #0008;
   font: 700 14px/1 var(--font);
 }
+
+.headcode { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; color: var(--fg); }
+.signal-detail { font-weight: 600; }
+.signal-age { white-space: nowrap; }
+.signal-detail:has([data-signal-time]:not([hidden])) + .signal-fallback { display: none; }

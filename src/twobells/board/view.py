@@ -14,7 +14,7 @@ from enum import Enum
 from functools import partial
 
 from ..core import words
-from ..core.model import Departure, Status, Strip, StripKey, strip_key
+from ..core.model import Departure, SignalText, Status, Strip, StripKey, strip_key
 from ..core.walk import WalkTimes, leave_by, leave_time, minutes_to_leave
 from ..settings import modes as mode_list
 from ..settings import show as show_items
@@ -68,7 +68,7 @@ class Row:
     # that says words.LEAVE_BY once, over the column, rather than on every row.
     leave_at: str | None = None
     # Where its train or bus is; only screens wide enough draw it.
-    strip: Strip | None = None
+    strip: Strip | SignalText | None = None
     # A rail replacement bus in the trains: its platform is words.BUS, and a
     # board with no platform column says so before the destination.
     replacement_bus: bool = False
@@ -351,7 +351,7 @@ def build_view(
     clock: str | None = None,
     notices: list[str] | None = None,
     rain: str | None = None,
-    strips: Mapping[StripKey, Strip] | None = None,
+    strips: Mapping[StripKey, Strip | SignalText] | None = None,
     stop_names: Mapping[str, str] | None = None,
     last_bus: str | None = None,
     show: Collection[str] | None = None,

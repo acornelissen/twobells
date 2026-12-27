@@ -315,6 +315,12 @@ WHERE_MOST_CHARS = 60
 
 
 @dataclass(frozen=True)
+class SignalText:
+    """A timed report has no exact progress along the strip."""
+    where: str
+
+
+@dataclass(frozen=True)
 class Strip:
     """Where a departure's train or bus is, for a screen's row: the words, and
     a little line of `stops` stops with yours at `yours` and the vehicle `at`

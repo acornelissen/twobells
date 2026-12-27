@@ -1523,3 +1523,29 @@ def test_buses_more_than_twelve_hours_ahead_are_not_kept_in_the_history():
     assert len(found) == 3
     seen = bus_observations(BusBoard(found, schedule(EAST), True, None), LONDON, now)
     assert [o.leaves for o in seen] == [at(10, 10)]
+
+
+def test_signal_updates_wake_the_page_and_match_again_on_public_board_changes():
+    h = hub()
+    row = {"id": "row", "scheduled_at": STARTED.isoformat(), "calling_points": [{"crs": "MAN"}]}
+    trains = {"rows": [row]}
+    h.publish("trains", trains)
+    old = h.version
+    signal = {"headcode": "1A01", "station": "Dinting", "timestamp": STARTED.timestamp()}
+    payload = {(int(STARTED.timestamp()), "MAN"): signal}
+    h.publish_signals(payload)
+    assert h.version == old + 1
+    assert snapshot(h)["trains"]["rows"] == [row | {"signal": signal}]
+    assert "signal" not in row
+    h.publish_signals(payload)
+    assert h.version == old + 1
+    for change in ({"status": "cancelled"}, {"replacement_bus": True}, {"ferry": True},
+                   {"scheduled_at": (STARTED + timedelta(days=1)).isoformat()}):
+        h.publish("trains", {"rows": [row | change]})
+        assert "signal" not in snapshot(h)["trains"]["rows"][0]
+    h.publish("trains", {"rows": [row, row | {"id": "other"}]})
+    assert all("signal" not in r for r in snapshot(h)["trains"]["rows"])
+    h.publish("trains", trains)
+    assert snapshot(h)["trains"]["rows"][0]["signal"] == signal
+    h.publish_signals({})
+    assert snapshot(h)["trains"] == trains

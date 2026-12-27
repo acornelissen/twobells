@@ -279,3 +279,55 @@ def test_strips_are_never_written_to_the_card(tmp_path):
     store.save(setup.state)
     saved = json.loads((tmp_path / "state.json").read_text())
     assert "strips" not in saved and saved["sources"]["bus"]["departures"]
+
+
+def test_screen_report_matches_one_dated_service_and_expires_to_darwin(tmp_path):
+    from twobells.board.positions import ScreenReports
+    from twobells.core.model import SignalText
+
+    setup = Setup()
+    reports = ScreenReports(tmp_path, "GLO")
+    setup.board = replace(setup.board, positions=replace(setup.board.positions, reports=reports))
+    stamp = int(TONIGHT.timestamp())
+    report = {"headcode": "2G43", "station": "Dinting", "timestamp": stamp}
+    reports.publish({(stamp + 300, "HDF"): report, (stamp + 1320, "HDF"): report})
+    path = tmp_path / "train-reports.json"
+    assert path.stat().st_mode & 0o777 == 0o600
+    view = setup.tick().view
+    assert train_strip(view) == SignalText("2G43 near Dinting 22:03")
+    assert isinstance(train_strip(view, 1), Strip)  # 22:25 is for MAN
+    assert not ScreenReports(tmp_path, "DTG").read(TONIGHT)
+    assert not reports.read(TONIGHT - timedelta(seconds=1))
+    assert isinstance(train_strip(setup.tick(300).view), Strip)
+
+
+def test_screen_report_file_is_untrusted(tmp_path):
+    from twobells.board.positions import ScreenReports
+
+    reports = ScreenReports(tmp_path, "GLO")
+    stamp = int(TONIGHT.timestamp())
+    path = tmp_path / "train-reports.json"
+    for bad in (["GLO", stamp, "MAN", "2G43\n", "Dinting", stamp],
+                ["GLO", stamp, "MAN", "2G43", "made up", stamp],
+                ["GLO", stamp, "MAN", "2G43", "Dinting", 10**500]):
+        path.write_text(json.dumps([bad]))
+        assert not reports.read(TONIGHT)
+    path.unlink()
+    target = tmp_path / "elsewhere"
+    target.write_text(json.dumps([["GLO", stamp, "MAN", "2G43", "Dinting", stamp]]))
+    path.symlink_to(target)
+    assert not reports.read(TONIGHT)
+
+
+def test_same_time_and_destination_on_different_operators_is_ambiguous(tmp_path):
+    from twobells.board.positions import ScreenReports, strips
+
+    setup = Setup(details=False)
+    setup.tick()
+    service = setup.trains.services[0]
+    other = replace(service, departure=replace(service.departure, service="Other operator"))
+    setup.trains.services = [service, other]
+    stamp = int(TONIGHT.timestamp())
+    reports = ScreenReports(tmp_path, "GLO")
+    reports.publish({(stamp + 300, "HDF"): {"headcode": "2G43", "station": "Glossop", "timestamp": stamp}})
+    assert not strips(Positions(reports=reports), setup.board.sources[:1], {}, TONIGHT)

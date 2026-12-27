@@ -26,7 +26,7 @@
 
 import { h, vh, patch, setText, str, num, list, obj, own, validId } from "./dom.js";
 import { bookedText, hhmm, isFar, now, parseAt, relative, span } from "./time.js";
-import { arrivesLine, busStatusExtras, platformWord, trainNoun, tramNoun } from "./extras.js";
+import { arrivesLine, busStatusExtras, platformWord, signalReport, trainNoun, tramNoun } from "./extras.js";
 import { applyFlaps, flapText } from "./flap.js";
 import { icon } from "./icons.js";
 import { isKiosk } from "./kiosk.js";
@@ -325,6 +325,7 @@ function trainRow(row, first, later, alerts, flap) {
       arrivesLine(row),
       first && !cancelled && shows("calling_at") ? callingAt(row) : null,
       placed,
+      shows("where") ? signalReport(row) : null,
       cancelled && str(row.cancel_reason) ? h("span", { class: "reason" }, str(row.cancel_reason)) : null,
       recordChip(row)),
     platformCell(row),

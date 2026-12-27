@@ -50,7 +50,7 @@ from ..sources.weather import Conditions, Hour, rain_line
 from ..timetable.model import Schedule, StopPosition, sign_letter
 from ..timetable.roads import path
 from ..timetable.trams import TramCall
-from .enrich import bus_extras, train_arrival
+from .enrich import bus_extras, train_arrival, with_signals
 from .history import Observed, day_type
 from .planning import bus_trip
 
@@ -962,6 +962,7 @@ class Hub:
         self._rebuilt = 0.0  # _rebuild, below, sets it
         self._touched: float | None = None
         self._closed = False
+        self._signals: dict[tuple[int, str], dict] = {}
         self._resources: dict[str, object] = {}  # served on their own, not in the snapshot
         with self._lock:
             self._rebuild()
@@ -969,6 +970,9 @@ class Hub:
     def _rebuild(self) -> None:
         """Encode the snapshot again; call with the lock held."""
         content = {**self._static, **self._parts}
+        trains = self._parts.get("trains")
+        if self._signals and isinstance(trains, dict):
+            content["trains"] = {**trains, "rows": with_signals(trains["rows"], self._signals)}
         canonical = json.dumps(content, sort_keys=True, separators=(",", ":"), allow_nan=False)
         lookups = {key: value for part in PARTS for key, value in self._part_lookups[part].items()}
         if canonical != self._canonical:
@@ -1032,6 +1036,13 @@ class Hub:
             lookups, previous = dict(self._lookups), dict(self._previous)
         return {"version": version, "snapshot": json.loads(body), "lookups": lookups, "previous": previous,
                 "area": area}
+
+    def publish_signals(self, signals: dict[tuple[int, str], dict]) -> None:
+        """Wake event streams only for a change visible on the board."""
+        with self._lock:
+            if signals != self._signals:
+                self._signals = signals
+                self._rebuild()
 
     def train_rows(self) -> list[dict]:
         """Published rows are immutable once handed to the hub."""

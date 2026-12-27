@@ -5,7 +5,7 @@
 import { h, s, vh, str, num, list, obj, own } from "./dom.js";
 import { hhmm } from "./time.js";
 import { statusBadge } from "./board.js";
-import { arrivesFact, fact, platformWord } from "./extras.js";
+import { arrivesFact, fact, platformWord, signalReport, trainNoun } from "./extras.js";
 import { shows } from "./show.js";
 
 // Where the train is along the journey (previous points, this station,
@@ -136,6 +136,7 @@ export function trainSummary(row) {
     h("p", { class: "reason", hidden: !str(row.delay_reason) }, str(row.delay_reason)),
     h("dl", { class: "facts" },
       fact("Operator", str(row.service)),
+      fact("Headcode", trainNoun(row) === "train" && row.status !== "cancelled" ? str(obj(row.signal)?.headcode) : ""),
       fact("From", str(row.origin)),
       fact("Scheduled", str(row.scheduled)),
       fact("Expected", expected && expected !== str(row.scheduled) ? expected : ""),
@@ -206,10 +207,13 @@ function formationPart(row) {
 // station, named in the journey.
 export function trainJourney(row, station = "") {
   const where = str(obj(row.position)?.where);
+  const report = signalReport(row, true);
   return [
     formationPart(row),
     h("h3", {}, "Where it is now"),
-    h("p", { class: where ? null : "muted" }, where || "No live position"),
+    report,
+    where || !report ? h("p", { class: where ? null : "muted" }, where || "No live position")
+      : h("p", { class: "muted signal-fallback" }, "No live position"),
     h("h3", {}, "Journey"),
     journey(row, station),
   ];

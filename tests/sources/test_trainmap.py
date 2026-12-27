@@ -104,3 +104,15 @@ def test_recent_step_survives_details_arriving_after_the_first_staff_board():
     assert not found.positions(T + 33)
     found.update(calls, REFERENCE)
     assert [v["station"] for v in found.positions(T + 95)] == ["Glossop"]
+
+
+def test_row_signals_keep_headcodes_but_expire_locations_and_omit_ambiguous_services():
+    calls = trainmap.calls(BOARD, "GLO", None)
+    found = tracker()
+    key = (T, "MAN")
+    assert found.signals(calls, "GLO", T) == {key: {"headcode": "2G43"}}
+    found.record(MOVE, T + 33)
+    assert found.signals(calls, "GLO", T + 33) == {
+        key: {"headcode": "2G43", "station": "Glossop", "timestamp": T + 32}}
+    assert not found.signals([*calls, replace(calls[0], service="duplicate")], "GLO", T + 33)
+    assert found.signals(calls, "GLO", T + 332) == {key: {"headcode": "2G43"}}

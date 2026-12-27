@@ -375,10 +375,12 @@ def _serve_with(args, store: Store, install: Install, runner, dash, problem: str
                   show=dash.options.show, scrolling=dash.scrolling, leave=dash.options.leave_modes)
         collector = Collector(dash, hub, history, timetable_limits=document_limits(install))
 
-        if dash.train is not None and "area_map" in dash.options.show:
+        if dash.train is not None and {"area_map", "where"}.intersection(dash.options.show):
+            from ..board.positions import ScreenReports
             from ..dashboard.trainmap import TrainMap
 
             train_map = TrainMap(dash, hub, collector.quiet, store.env())
+            train_map.publish_screen = ScreenReports(store.folder, dash.train_crs).publish
 
     def healthy() -> bool:
         if mirror is not None:

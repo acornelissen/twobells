@@ -11,7 +11,10 @@ board itself, during the train windows, with the dashboard's rules
 after a refused key). After any failure nothing more is asked for a minute,
 as the screen ticks every second.
 
-Everything here is kept in memory only, under state["strips"], which is never
+Desktop and Docker dashboards can also share a small private train report
+file. The screen reads it without joining Kafka or needing the subscription.
+
+The pollers keep their state in memory only, under state["strips"], which is never
 saved (board/state.py): it changes every few seconds, and the SD card would
 wear. A strip older than MAX_AGE is dropped rather than shown stale; a failure
 gives no strip, never a guess.
@@ -20,15 +23,20 @@ gives no strip, never a guess.
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Protocol
 
 from ..core.errors import safe_message
-from ..core.model import Strip, StripKey, strip_key
+from ..core.model import SignalText, Status, Strip, StripKey, strip_key
+from ..core.places import CRS, bundled_stations
 from ..core.polling import PollPolicy
+from ..sources import td, trainmap
 from ..sources.darwin import DETAILS_TTL, DetailsUnavailable, ServiceDetails, ServiceGone, TrainDetails, train_position
+from .runfolder import RunFile
 from .state import MEMORY_ONLY
 
 log = logging.getLogger(__name__)
@@ -39,13 +47,51 @@ MAX_AGE = timedelta(minutes=2)
 PAUSE = timedelta(seconds=DETAILS_TTL)
 
 
+class ScreenReports:
+    """A private, bounded handoff from the dashboard sharing this store."""
+
+    def __init__(self, folder: Path, station: str):
+        self.station = station
+        self.file = RunFile(folder, "train-reports.json", 16384, self.valid, "train reports", quiet=True)
+
+    def valid(self, data: object) -> bool:
+        if not isinstance(data, list) or len(data) > 10:
+            return False
+        for item in data:
+            if not isinstance(item, list) or len(item) != 6:
+                return False
+            station, scheduled, destination, code, near, stamp = item
+            if (station != self.station or type(scheduled) is not int or type(stamp) is not int
+                    or not 0 < stamp < 10**10 or not 0 < scheduled < 10**10
+                    or not isinstance(destination, str) or not CRS.fullmatch(destination)
+                    or not isinstance(code, str) or not td.HEADCODE.fullmatch(code)
+                    or not isinstance(near, str) or not any(name == near for name, *_ in bundled_stations())):
+                return False
+        return True
+
+    def publish(self, signals: dict) -> None:
+        items = [[self.station, scheduled, dest, signal["headcode"], signal["station"], int(signal["timestamp"])]
+                 for (scheduled, dest), signal in signals.items() if "timestamp" in signal]
+        self.file.keep(items)
+
+    def read(self, now: datetime) -> dict[tuple[int, str], SignalText]:
+        items = self.file.read()
+        found = {}
+        if isinstance(items, list):
+            for _, scheduled, dest, code, near, stamp in items:
+                if not 0 <= now.timestamp() - stamp < trainmap.MAX_AGE:
+                    continue
+                clock = datetime.fromtimestamp(stamp, now.tzinfo).strftime("%H:%M")
+                found[scheduled, dest] = SignalText(f"{code} near {near} {clock}")
+        return found
+
 
 @dataclass(frozen=True)
 class Positions:
-    """A screen's row strips. `details` asks where the trains are: None
-    without a Service Details key, and then only buses have strips."""
+    """Optional Darwin details and the local dashboard's signal reports."""
 
     details: TrainDetails | None = None
+    reports: ScreenReports | None = None
 
 
 class _Config(Protocol):
@@ -114,21 +160,36 @@ def _poll_trains(details: TrainDetails, config: _Config, state: dict, now: datet
     entry["paused_until"] = now + PAUSE if errors else None
 
 
-def strips(positions: Positions, sources: Iterable[_Config], state: dict, now: datetime) -> dict[StripKey, Strip]:
-    """The strips to draw now, by strip_key: none older than MAX_AGE."""
-    found: dict[StripKey, Strip] = {}
+def strips(positions: Positions, sources: Iterable[_Config], state: dict,
+           now: datetime) -> dict[StripKey, Strip | SignalText]:
+    """Draw fresh reports in preference to Darwin strips, keyed by departure."""
+    found: dict[StripKey, Strip | SignalText] = {}
     bus = state.get(MEMORY_ONLY, {}).get("bus", {})
     at = bus.get("at")
     if at is not None and timedelta(0) <= now - at <= MAX_AGE:
         found.update(bus.get("items", {}))
-    if positions.details is None:
-        return found
-    known = positions.details.known(max_age=MAX_AGE.total_seconds())
+    reports = positions.reports.read(now) if positions.reports else {}
+    known = positions.details.known(max_age=MAX_AGE.total_seconds()) if positions.details else {}
     for config in sources:
-        for service in getattr(config.source, "services", ()):
+        services = getattr(config.source, "services", ())
+        keys = Counter(strip_key(s.departure) for s in services)
+        journeys = Counter((s.departure.scheduled, s.calling_points[-1].crs)
+                           for s in services if s.calling_points) if reports else {}
+        for service in services:
+            dep = service.departure
+            key = strip_key(dep)
+            if keys[key] != 1 or not dep.is_train or dep.status == Status.CANCELLED:
+                continue
+            if (reports and service.calling_points
+                    and journeys.get((dep.scheduled, service.calling_points[-1].crs)) == 1):
+                scheduled = int(dep.times(now)[0].timestamp())
+                report = reports.get((scheduled, service.calling_points[-1].crs))
+                if report:
+                    found[key] = report
+                    continue
             strip = _train_strip(known.get(service.service_id or ""), now)
             if strip is not None:
-                found[strip_key(service.departure)] = strip
+                found[key] = strip
     return found
 
 

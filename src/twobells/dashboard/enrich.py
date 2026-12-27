@@ -208,3 +208,23 @@ def bus_extras(live: LiveDeparture, board: BusBoard, now: datetime) -> dict:
         "inbound": coming,
         "ghost": is_ghost(live, now, board.vehicles_ok, coming),
     }
+
+
+def train_key(row: dict) -> tuple[int, str] | None:
+    """The public board has no staff ID. Use the dated time and final CRS."""
+    points = row.get("calling_points")
+    if not points or not row.get("scheduled_at") or not points[-1].get("crs"):
+        return None
+    return int(datetime.fromisoformat(row["scheduled_at"]).timestamp()), points[-1]["crs"]
+
+
+def with_signals(rows: list[dict], signals: dict[tuple[int, str], dict]) -> list[dict]:
+    """Match afresh on either feed changing, retaining Darwin's original rows."""
+    keys = [train_key(row) for row in rows]
+    result = []
+    for key, row in zip(keys, rows, strict=True):
+        if (key in signals and keys.count(key) == 1 and row.get("status") != "cancelled"
+                and not row.get("replacement_bus") and not row.get("ferry")):
+            row = {**row, "signal": signals[key]}
+        result.append(row)
+    return result

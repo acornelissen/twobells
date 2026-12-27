@@ -1,4 +1,4 @@
-"""Optional desktop and Docker rail layer for the area map."""
+"""Optional desktop and Docker rail reports for the map, rows and sheets."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from ..core.model import clock_at, is_clock
 from ..core.places import CRS
 from ..sources import td, trainmap
 from .config import DashboardSettings
+from .enrich import train_key
 from .snapshot import Hub
 
 _KEYS = ("RDM_STAFF_API_KEY", "NROD_USERNAME", "NROD_PASSWORD", "RDM_TD_BOOTSTRAP",
@@ -33,9 +34,7 @@ def inbound(calls: list[trainmap.Call], station: str, rows: list[dict]) -> list[
         same = [c for c in here if c.scheduled == call.scheduled and c.destination == call.destination]
         if len(same) != 1:
             continue
-        matches = [r for r in rows if r.get("scheduled_at") and r.get("calling_points")
-                   and r["calling_points"][-1].get("crs") == call.destination
-                   and datetime.fromisoformat(r["scheduled_at"]).timestamp() == call.scheduled]
+        matches = [r for r in rows if train_key(r) == (call.scheduled, call.destination)]
         if len(matches) != 1 or matches[0]["status"] == "cancelled":
             continue
         for point in matches[0]["previous_points"][-30:]:
@@ -50,6 +49,10 @@ def inbound(calls: list[trainmap.Call], station: str, rows: list[dict]) -> list[
 
 class TrainMap:
     def __init__(self, dash: DashboardSettings, hub: Hub, quiet: Callable[[], bool], env: Mapping[str, str]):
+        self.publish_screen: Callable[[dict], None] | None = None
+        self.calls: list[trainmap.Call] = []
+        self.last: dict | None = None
+        self.map_enabled = "area_map" in dash.options.show
         self.station = dash.train_crs
         self.towards = dash.train_filter
         self.hub = hub
@@ -62,7 +65,8 @@ class TrainMap:
 
     def start(self) -> None:
         if all(self.keys.values()):
-            self.hub.put("train_map", [])
+            if self.map_enabled:
+                self.hub.put("train_map", [])
             self.worker.start()
 
     def close(self) -> None:
@@ -72,6 +76,7 @@ class TrainMap:
 
     def refresh(self, tracker: trainmap.Tracker) -> None:
         calls = trainmap.departures(self.station, self.towards, self.keys["RDM_STAFF_API_KEY"])
+        self.calls = calls.copy()
         calls.extend(inbound(calls, self.station, self.hub.train_rows()))
         stations = {c.crs for c in calls}
         if len(stations) > 200:
@@ -82,6 +87,14 @@ class TrainMap:
             self.reference = td.coverage(stations, self.keys)
             self.reload_at = time.monotonic() + 86400
         tracker.update(calls, self.reference)
+
+    def publish(self, signals: dict[tuple[int, str], dict]) -> None:
+        if signals == self.last:
+            return
+        self.last = signals
+        self.hub.publish_signals(signals)
+        if self.publish_screen is not None:
+            self.publish_screen(signals)
 
     def run(self) -> None:
         while not self.stop.is_set():
@@ -105,13 +118,19 @@ class TrainMap:
                         now = time.time()
                         for move in batch:
                             tracker.record(move, now)
-                        self.hub.put("train_map", tracker.positions(now))
+                        positions = tracker.positions(now)
+                        if self.map_enabled:
+                            self.hub.put("train_map", positions)
+                        self.publish(tracker.signals(self.calls, self.station, now))
             except ImportError:
                 log.warning("Train map unavailable. Install twobells[td] to enable it.")
                 return
             except Exception:  # noqa: BLE001 - optional Kafka client errors must not reach thread logs
                 # Broker and HTTP exceptions can contain credentials.
                 log.warning("Train map unavailable. Check the subscriptions and connection. Retrying in five minutes.")
+                self.publish({})
                 self.stop.wait(300)
             finally:
-                self.hub.put("train_map", [])
+                if self.map_enabled:
+                    self.hub.put("train_map", [])
+                self.publish({})

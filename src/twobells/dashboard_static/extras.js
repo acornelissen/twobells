@@ -3,7 +3,8 @@
 // for a bus due soon with no tracker. All feed text goes in as text; the
 // words carry the meaning and colour only reinforces them.
 
-import { h, vh, str, num, obj } from "./dom.js";
+import { h, vh, str, num, obj, setText } from "./dom.js";
+import { age, now } from "./time.js";
 import { icon } from "./icons.js";
 
 const lowerFirst = (text) => text.charAt(0).toLowerCase() + text.slice(1);
@@ -106,4 +107,32 @@ export const platformWord = (row) => ({ "replacement bus": "Bus", ferry: "Ferry"
 // there's no value.
 export function fact(term, value) {
   return value ? [h("dt", {}, term), h("dd", {}, value)] : [];
+}
+
+// The signal describes a recent movement near a station. Darwin separately
+// places the train along the route. Never turn a berth into a platform fix.
+export function signalReport(row, sheet = false) {
+  if (trainNoun(row) !== "train" || row.status === "cancelled") return null;
+  const signal = obj(row.signal);
+  const code = str(signal?.headcode);
+  if (!code) return null;
+  const stamp = num(signal.timestamp);
+  const station = str(signal.station);
+  const seconds = stamp === null ? -1 : now() / 1000 - stamp;
+  const fresh = station && seconds >= 0 && seconds < 300;
+  if (sheet && !fresh) return null;
+  return h(sheet ? "p" : "span", { class: sheet ? "signal-detail" : "sub signal" },
+    sheet ? null : h("strong", { class: "headcode" }, code),
+    fresh ? h("span", { dataset: { signalTime: stamp } },
+      sheet ? "Signal report near " : " · Near ", station, " ",
+      h("span", { class: "signal-age" }, age(seconds))) : null);
+}
+
+// The open page may have lost its connection before the server expired a step.
+export function tickSignals() {
+  for (const el of document.querySelectorAll("[data-signal-time]")) {
+    const seconds = now() / 1000 - Number(el.dataset.signalTime);
+    el.hidden = !(seconds >= 0 && seconds < 300);
+    if (!el.hidden) setText(el.querySelector(".signal-age"), age(seconds));
+  }
 }

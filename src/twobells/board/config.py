@@ -65,7 +65,7 @@ from ..sources.weather import OpenMeteoSource
 from ..timetable.route import RouteStop, RouteStrip
 from .app import Board, PagePause, SourceConfig, Tracker, Weather, reset_code_page
 from .names import DISPLAY_PANELS, themes_for
-from .positions import Positions
+from .positions import Positions, ScreenReports
 from .themes import theme_named, with_text_size
 
 # What the set-me-up page is drawn with, from config.toml where they load.
@@ -493,6 +493,8 @@ def settings_from(
         for config in sources:
             if isinstance(config.source, DarwinSource):
                 config.source.with_details = True
+                station = data["train"]["crs"].strip().upper()
+                positions = replace(positions, reports=ScreenReports(Path(state_file).parent, station))
     # Where the settings site leaves a reset code: beside the state file, in the store.
     folder = state_dir(data)
     shown = _board_show(data)

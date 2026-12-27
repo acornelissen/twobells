@@ -45,7 +45,7 @@ The probe does not need a Darwin key. Rail Data Marketplace offers a separate [L
 
 ### Train markers on the Area map
 
-On a desktop, install the optional client as above. The Docker image includes it. Keep your usual train key (`RDM_API_KEY`) and enable trains and **Around here** on the dashboard. Supply the six Network Rail and Kafka values above and `RDM_STAFF_API_KEY` for the staff feed through the server's environment or private secrets file. Keep them out of config.toml. Restart the server. The layer stays off without the seven extra values. There is no change to the Pi.
+On a desktop, install the optional client as above. The Docker image includes it. Keep your usual train key (`RDM_API_KEY`) and enable trains and either **Where it is** (board rows) or **Around here** (map) on the dashboard. Both settings also enable reports in the departure sheet. Supply the six Network Rail and Kafka values above and `RDM_STAFF_API_KEY` for the staff feed through the server's environment or private secrets file. Keep them out of config.toml. Restart the server. The layer stays off without the seven extra values. There is no change to the Pi.
 
 For example, from a checkout with the usual keys in `./secrets.env` and the seven extra values in `~/secrets.env`, run
 
@@ -54,6 +54,8 @@ mise exec -- uv run --no-sync --env-file ~/secrets.env twobells serve --config c
 ```
 
 The dashboard checks up to ten departures once a minute, starting 20 minutes back to follow recent departures. It honours the destination filter. The optional `RDM_DETAILS_API_KEY` lets it use earlier calls from Service Details for trains approaching your station. A marker needs a matching headcode, station, direction of movement and time. The open map checks for updates every ten seconds. The service reads the last five minutes of signals on connection and commits no Kafka offsets.
+
+A local HDMI renderer using the same store and station can read these reports while the dashboard runs. Enable **Where it is** on the screen. Its departure rows use the last reported station and time, reverting to Service Details after five minutes. E-paper does not read the reports.
 
 Reference data supplied by Network Rail.
 

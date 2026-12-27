@@ -18,7 +18,7 @@ from typing import Any, Protocol
 from PIL import Image, ImageDraw, ImageFont
 
 from ..core import words
-from ..core.model import Strip
+from ..core.model import SignalText, Strip
 from ..settings import modes as mode_list
 from .panel import (
     LINED_UP_STRIPS_MIN_WIDTH,
@@ -351,7 +351,10 @@ def row_layout(
             # The where words after the line, to twice the gap short of the
             # row's next column, so "Left Glossop" and "Plat 1" don't read as one.
             next_x = platform_x if platform_x is not None else (leave_x if leave_x is not None else status_x)
-            where_x = strip_x + STRIP_WIDTH * scale + gap
+            if isinstance(row.strip, SignalText):
+                where_x, strip_x = strip_x, None
+            else:
+                where_x = strip_x + STRIP_WIDTH * scale + gap
             words_w = max(0.0, next_x - 2 * gap - where_x)
             where = fit_text(row.strip.where, fonts.small, words_w, partial(drawn_length, fonts.small))
         else:
@@ -926,7 +929,7 @@ class Painter:
         if layout.where_x is not None and layout.where and row.strip is not None:
             self.field((layout.where_x, y + self.small_drop * s), layout.where, row.strip.where, self.f.small,
                        layout.where_room, ink, paper, band)
-        if layout.strip_x is not None and row.strip is not None:
+        if layout.strip_x is not None and isinstance(row.strip, Strip):
             draw_strip(self.draw, row.strip, train, layout.strip_x, y, s, self.row_h, ink, paper, yours_fill)
 
     def rule(self, y: int) -> None:

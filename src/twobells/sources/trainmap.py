@@ -145,3 +145,22 @@ class Tracker:
         while self.recent and self.recent[0].stamp_ms / 1000 <= now - MAX_AGE:
             self.recent.popleft()
         return [v for v in self.latest.values() if 0 <= now - v["timestamp"] < MAX_AGE]
+
+    def signals(self, calls: list[Call], station: str, now: float) -> dict[tuple[int, str], dict]:
+        """Unique departures here. Staff service IDs never leave the tracker."""
+        result = {}
+        seen = set()
+        for call in calls:
+            if call.crs != station or call.scheduled is None:
+                continue
+            key = (call.scheduled, call.destination)
+            if key in seen:
+                result.pop(key, None)
+                continue
+            seen.add(key)
+            signal = {"headcode": call.headcode}
+            report = self.latest.get(call.service)
+            if report and report["headcode"] == call.headcode and 0 <= now - report["timestamp"] < MAX_AGE:
+                signal.update(station=report["station"], timestamp=report["timestamp"])
+            result[key] = signal
+        return result
