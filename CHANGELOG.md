@@ -4,9 +4,21 @@ Notable changes to this project. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-27
+
 ### Added
 
 - Developers can use [`twobells probe td`](docs/commands.md#train-describer-probe) to check which signal berths cover a station and sample ten minutes of train movements with an optional Rail Data Marketplace subscription.
+
+### Changed
+
+- On a Pi, the dashboard reads bus maps one at a time. Large updates use less memory and reach the dashboard sooner, including while people sign in.
+
+### Fixed
+
+- The dashboard keeps the last good snapshot if a number in an update is too large to display.
+- Links in the settings navigation and on the final setup page have larger touch targets.
+- The Pi and Unraid installation instructions check the exact file being installed and stop if a download fails.
 
 ## [0.11.0] - 2026-12-26
 
@@ -429,7 +441,8 @@ The first release.
 - A network guard for the Pi's web server: nftables rules for it alone (`deploy/pi/twobells-web.nft`), loaded at boot by `twobells-guard.service` and matching the server by the cgroup systemd puts in their set (`NFTSet=`, systemd 254 or later, so Raspberry Pi OS Trixie on a Pi Zero or Pi 1), that keep it from connecting out to the internet and keep port 8090 to the home network. They back up the unit's systemd IP firewall, which a Pi Zero's kernel can't apply ("Preparation of BPF allow maps failed"). `install.sh` and `update.sh` install `nftables`. The server checks at start whether it can connect out, warns in its log if it can, and the settings' Overview shows **Network guard**: On, Off (a problem) or Can't tell.
 - A wall-tablet mode for the dashboard at `/?kiosk`: one screen with no controls, the station-board look by default, a shift of a pixel or two every few minutes against burn-in, dimmed in quiet hours, a large banner when the times stop updating, and a reload at 03:30.
 
-[Unreleased]: https://github.com/acornelissen/twobells/compare/v0.11.0...main
+[Unreleased]: https://github.com/acornelissen/twobells/compare/v0.12.0...main
+[0.12.0]: https://github.com/acornelissen/twobells/releases/tag/v0.12.0
 [0.11.0]: https://github.com/acornelissen/twobells/releases/tag/v0.11.0
 [0.10.0]: https://github.com/acornelissen/twobells/releases/tag/v0.10.0
 [0.9.0]: https://github.com/acornelissen/twobells/releases/tag/v0.9.0
