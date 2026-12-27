@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -22,8 +23,8 @@ from ..core.errors import ConfigError
 from ..core.places import london_stops_by_code
 from ..core.polling import PollPolicy
 from ..core.walk import DEFAULT_STOP, WalkTimes
+from ..settings import installs, show
 from ..settings import modes as mode_list
-from ..settings import show
 from ..settings.config import (
     board_modes,
     flag,
@@ -494,7 +495,12 @@ def settings_from(
             if isinstance(config.source, DarwinSource):
                 config.source.with_details = True
                 station = data["train"]["crs"].strip().upper()
-                positions = replace(positions, reports=ScreenReports(Path(state_file).parent, station))
+                reports_folder = Path(state_file).parent
+                if os.environ.get("RUNTIME_DIRECTORY") == "/run/twobells-screen":
+                    if not installs.pi_train_reports():
+                        continue
+                    reports_folder = installs.FETCH_RUNTIME / "snapshots"
+                positions = replace(positions, reports=ScreenReports(reports_folder, station))
     # Where the settings site leaves a reset code: beside the state file, in the store.
     folder = state_dir(data)
     shown = _board_show(data)

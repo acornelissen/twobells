@@ -10,3 +10,5 @@ inky==2.8.0 \
 gpiodevice==0.1.0 \
     --hash=sha256:4d1716ebed3068dd233e9851612773cbdf7a194289b8ea0aaf712f2fe90b1adb \
     --hash=sha256:823185e2230aba7a015f00b9f8045840f8f9253d2d58c76950065f446eb417b2
+kafka-python==3.0.11 \
+    --hash=sha256:9d10cab4e11e02545d82c7e5af5702da5aa46dd4eccd11ad92a50bf6dbbecd14

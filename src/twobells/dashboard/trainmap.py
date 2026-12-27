@@ -1,4 +1,4 @@
-"""Optional desktop and Docker rail reports for the map, rows and sheets."""
+"""Optional rail reports for the map, rows and sheets."""
 
 from __future__ import annotations
 
@@ -20,6 +20,10 @@ from .snapshot import Hub
 _KEYS = ("RDM_STAFF_API_KEY", "NROD_USERNAME", "NROD_PASSWORD", "RDM_TD_BOOTSTRAP",
          "RDM_TD_USERNAME", "RDM_TD_PASSWORD", "RDM_TD_GROUP")
 log = logging.getLogger(__name__)
+
+
+def configured(env: Mapping[str, str]) -> bool:
+    return all(env.get(key) for key in _KEYS)
 
 
 def inbound(calls: list[trainmap.Call], station: str, rows: list[dict]) -> list[trainmap.Call]:
@@ -50,6 +54,7 @@ def inbound(calls: list[trainmap.Call], station: str, rows: list[dict]) -> list[
 class TrainMap:
     def __init__(self, dash: DashboardSettings, hub: Hub, quiet: Callable[[], bool], env: Mapping[str, str]):
         self.publish_screen: Callable[[dict], None] | None = None
+        self.screen_lock = threading.Lock()
         self.calls: list[trainmap.Call] = []
         self.last: dict | None = None
         self.map_enabled = "area_map" in dash.options.show
@@ -71,6 +76,8 @@ class TrainMap:
 
     def close(self) -> None:
         self.stop.set()
+        with self.screen_lock:
+            self.publish_screen = None
         if self.worker.is_alive():
             self.worker.join(timeout=2)
 
@@ -93,8 +100,9 @@ class TrainMap:
             return
         self.last = signals
         self.hub.publish_signals(signals)
-        if self.publish_screen is not None:
-            self.publish_screen(signals)
+        with self.screen_lock:
+            if self.publish_screen is not None:
+                self.publish_screen(signals)
 
     def run(self) -> None:
         while not self.stop.is_set():

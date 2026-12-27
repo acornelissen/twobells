@@ -21,7 +21,8 @@ StartLimitBurst=10
 # postcodes and addresses, nearby stops, walk times, key tests and the
 # search for bus companies. While the dashboard view is on it also runs the
 # dashboard's pollers and hands their snapshot over in the same folder;
-# while it is off, it stops a minute after the last request.
+# HDMI train reports also keep it running on supported Pis. Otherwise,
+# with the dashboard off, it stops a minute after the last request.
 Type=simple
 User=twobells
 Group=twobells

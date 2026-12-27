@@ -51,6 +51,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from ..core.places import bundled_stations
 from ..core.walk import WalkTimes
 from ..dashboard.collector import HEALTHY_AGE
 from ..dashboard.snapshot import PARTS, Hub, encode, first_version
@@ -61,6 +62,7 @@ from ..setup.spool.checks import (
     CLOCK_SKEW_S,
     Refused,
     check_int,
+    check_list,
     check_num,
     check_obj,
     check_str,
@@ -69,6 +71,7 @@ from ..setup.spool.checks import (
 )
 from ..setup.spool.folder import Spool
 from ..setup.spool.runner import ACTIVE_EVERY_S, Poster
+from ..sources import td, trainmap
 
 log = logging.getLogger(__name__)
 
@@ -85,7 +88,7 @@ _FIELDS = ("v", "run", "made", "version", "snapshot", "lookups", "previous", "ar
 # The trams came later: an older fetch service, mid-upgrade, sends no "metro".
 _LATER_PARTS = ("metro",)
 _SNAPSHOT_FIELDS = ("version", "generated_at", "title", "walk", *(p for p in PARTS if p not in _LATER_PARTS))
-_OPTIONAL_FLAGS = ("quiet", "row_strips", "scrolling")
+_OPTIONAL_FLAGS = ("quiet", "row_strips", "scrolling", "train_map")
 # What the page shows ([dashboard] show): a list of the dashboard's items.
 _SHOW = "show"
 # The modes Next to catch picks from ([dashboard] leave_modes): a list of modes.
@@ -191,7 +194,51 @@ class _SnapshotReader:
         return check_obj(top, _FIELDS)
 
 
-def check(text: str, now: float) -> dict:
+def _reports(snapshot: dict, area: dict | None, now: float) -> float:
+    """Validate both layers and drop expired locations. Return the next expiry."""
+    expiry = float("inf")
+    trains = snapshot.get("trains")
+    rows = trains.get("rows") if isinstance(trains, dict) else None
+    if isinstance(rows, list):
+        count = 0
+        for row in rows:
+            if not isinstance(row, dict) or "signal" not in row:
+                continue
+            count += 1
+            if count > 10:
+                raise Refused("too many train signals")
+            signal = check_obj(row["signal"], ("headcode",), ("station", "timestamp"))
+            check_str(signal["headcode"], "headcode", 4, pattern=td.HEADCODE)
+            if len(signal) == 1:
+                continue
+            station = check_str(signal.get("station"), "station", 128)
+            if not any(name == station for name, *_ in bundled_stations()):
+                raise Refused("unknown station")
+            stamp = check_num(signal.get("timestamp"), "timestamp")
+            if not 0 <= now - stamp < trainmap.MAX_AGE:
+                row["signal"] = {"headcode": signal["headcode"]}
+            else:
+                expiry = min(expiry, stamp + trainmap.MAX_AGE)
+    if area is not None and "trains" in area:
+        fresh = []
+        for item in check_list(area["trains"], "trains", 10):
+            point = check_obj(item, ("headcode", "station", "destination", "lat", "lon", "timestamp"))
+            check_str(point["headcode"], "headcode", 4, pattern=td.HEADCODE)
+            station = check_str(point["station"], "station", 128)
+            dest = check_str(point["destination"], "destination", 128)
+            coords = check_num(point["lat"], "lat"), check_num(point["lon"], "lon")
+            if not any(name == station and (lat, lon) == coords for name, _, lat, lon in bundled_stations()):
+                raise Refused("unknown station or coordinates")
+            if not any(name == dest for name, *_ in bundled_stations()):
+                raise Refused("unknown destination")
+            stamp = check_num(point["timestamp"], "timestamp")
+            if 0 <= now - stamp < trainmap.MAX_AGE:
+                fresh.append(point)
+        area["trains"] = fresh
+    return expiry
+
+
+def check(text: str, now: float) -> tuple[dict, float]:
     """The snapshot file's contents, checked; Refused, naming the field, if they don't fit."""
     top = _SnapshotReader(text).read()
     if type(top["v"]) is not int or top["v"] != VERSION:
@@ -221,7 +268,7 @@ def check(text: str, now: float) -> dict:
         raise Refused("area isn't an object")
     if not isinstance(top["healthy"], bool):
         raise Refused("healthy isn't true or false")
-    return top
+    return top, _reports(snapshot, top["area"], now)
 
 
 class SnapshotWriter:
@@ -317,6 +364,8 @@ class SnapshotMirror:
         self._lookups: dict[str, str | dict] = {}
         self._previous: dict[str, str | dict] = {}
         self._area: dict | None = None
+        self._trains: list | None = None
+        self._expiry = float("inf")
         self._shown: tuple[str, int] | None = None  # the (run, version) on show
         self._made: float | None = None
         self._healthy = False
@@ -331,6 +380,16 @@ class SnapshotMirror:
 
     def check(self) -> bool:
         """Look at the file once, and take it if it changed and fits. Whether it was taken."""
+        # Even a stopped fetch service must not leave live reports on the page.
+        now = self._clock()
+        if now >= self._expiry:
+            with self._lock:
+                snapshot = json.loads(self._body)
+                self._expiry = _reports(snapshot, None, now)
+                self._version += 1
+                snapshot["version"] = self._version
+                self._body = encode(snapshot).encode("ascii")
+                self._changed.notify_all()
         try:
             info = os.lstat(self._path)
             stamp = (info.st_mtime_ns, info.st_size, info.st_ino)
@@ -348,18 +407,21 @@ class SnapshotMirror:
             # Release the raw bytes before reading the lookup tables.
             text = decode_utf8(body)
             del body
-            found = check(text, self._clock())
+            found, expiry = check(text, self._clock())
             del text
         except Refused as why:
             log.warning("Refused the fetch service's snapshot: %s; the last one stays", why)
             return False
-        self._take(found)
+        self._take(found, expiry)
         return True
 
-    def _take(self, found: dict) -> None:
+    def _take(self, found: dict, expiry: float) -> None:
         shown = (found["run"], found["version"])
         snapshot = found["snapshot"]
         with self._lock:
+            self._expiry = expiry
+            area = found["area"]
+            self._trains = area.pop("trains", None) if area is not None else None
             new = shown != self._shown
             if new:
                 self._version += 1
@@ -426,8 +488,11 @@ class SnapshotMirror:
             row = self._lookups.get(row_id) or self._previous.get(row_id)
         return json.loads(row) if isinstance(row, str) else row
 
-    def get(self, name: str) -> dict | None:
+    def get(self, name: str) -> dict | list | None:
         with self._lock:
+            if name == "train_map" and self._trains is not None:
+                now = self._clock()
+                return [v for v in self._trains if 0 <= now - v["timestamp"] < trainmap.MAX_AGE]
             return self._area if name == "area" else None
 
     def touch(self) -> None:

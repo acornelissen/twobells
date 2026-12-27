@@ -11,7 +11,7 @@ board itself, during the train windows, with the dashboard's rules
 after a refused key). After any failure nothing more is asked for a minute,
 as the screen ticks every second.
 
-Desktop and Docker dashboards can also share a small private train report
+A local dashboard or the Pi fetch service can share a private train report
 file. The screen reads it without joining Kafka or needing the subscription.
 
 The pollers keep their state in memory only, under state["strips"], which is never
@@ -48,7 +48,7 @@ PAUSE = timedelta(seconds=DETAILS_TTL)
 
 
 class ScreenReports:
-    """A private, bounded handoff from the dashboard sharing this store."""
+    """A private, bounded handoff from the process following the signals."""
 
     def __init__(self, folder: Path, station: str):
         self.station = station

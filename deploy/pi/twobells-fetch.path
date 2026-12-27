@@ -12,6 +12,9 @@ StartLimitBurst=10
 # can't choose what runs: only leave data for it. Started again whenever a
 # request is waiting after the service stops.
 DirectoryNotEmpty=/run/twobells-fetch/requests
+# Board-only HDMI can enable train reports while fetch is idle.
+PathChanged=/var/lib/twobells/settings.toml
+PathChanged=/var/lib/twobells/secrets.env
 Unit=twobells-fetch.service
 
 [Install]

@@ -23,6 +23,8 @@ RuntimeDirectory=twobells-screen
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=restart
 EnvironmentFile=/etc/twobells/secrets.env
+# Only fetch needs the train describer subscriptions.
+UnsetEnvironment=RDM_STAFF_API_KEY NROD_USERNAME NROD_PASSWORD RDM_TD_BOOTSTRAP RDM_TD_USERNAME RDM_TD_PASSWORD RDM_TD_GROUP
 Environment=SDL_VIDEODRIVER=kmsdrm
 # pygame's surface reaches the screen through an SDL renderer: left to choose,
 # SDL 2.32 on a Pi 4 (Trixie) shows a black screen. GLES shows it.

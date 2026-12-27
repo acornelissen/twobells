@@ -11,9 +11,10 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from ...core import files
+from ...settings.installs import FETCH_RUNTIME
 from .checks import REQUEST_MAX_AGE_S, Refused
 
-RUNTIME = Path("/run/twobells-fetch")  # the units' RuntimeDirectory
+RUNTIME = FETCH_RUNTIME
 MAX_REQUEST_BYTES = 16 * 1024  # the biggest, a walk to 25 places, is about 2 kB
 MAX_REPLY_BYTES = 512 * 1024  # the biggest, a search with route strips, is tens of kB
 TMP_MAX_AGE_S = 60.0

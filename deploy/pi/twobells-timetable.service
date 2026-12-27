@@ -14,6 +14,8 @@ Group=twobells
 StateDirectory=twobells
 StateDirectoryMode=0750
 EnvironmentFile=/etc/twobells/secrets.env
+# Only fetch needs the train describer subscriptions.
+UnsetEnvironment=RDM_STAFF_API_KEY NROD_USERNAME NROD_PASSWORD RDM_TD_BOOTSTRAP RDM_TD_USERNAME RDM_TD_PASSWORD RDM_TD_GROUP
 ExecStart=/opt/twobells/venv/bin/twobells timetable --install pi --config /etc/twobells/config.toml
 # Downloading and reading the operators' timetables takes minutes on a Zero W;
 # the board's own tick comes first.

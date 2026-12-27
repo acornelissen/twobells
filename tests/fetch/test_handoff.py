@@ -734,3 +734,44 @@ def test_the_event_stream_through_the_server_from_a_mirror(spool, tmp_path):
         assert len(os.listdir(spool.requests)) == 1  # the browser was said to the fetch service, once
     finally:
         running.close()
+
+
+def test_train_reports_expire_even_when_fetch_stops(spool):
+    from twobells.core.places import bundled_stations
+
+    clock = Clock()
+    hub = published_hub()
+    station, _, lat, lon = next(row for row in bundled_stations() if row[1] == "GLO")
+    signal = {"headcode": "2G17", "station": station, "timestamp": clock.now}
+    marker = {**signal, "destination": "Hadfield", "lat": lat, "lon": lon}
+    hub.publish("trains", {"rows": [{"signal": signal}]})
+    hub.put("train_map", [marker])
+    SnapshotWriter(hub, spool, lambda: True, clock=clock).write()
+    mirror = mirror_of(spool, clock)
+    assert mirror.check()
+    version, body = mirror.current()
+    assert json.loads(body)["train_map"]
+    assert json.loads(body)["trains"]["rows"][0]["signal"] == signal
+    assert mirror.get("area") == AREA and mirror.get("train_map") == [marker]
+    clock.now += 300
+    mirror.check()
+    assert mirror.version > version
+    assert mirror.get("train_map") == []
+    assert json.loads(mirror.current()[1])["trains"]["rows"][0]["signal"] == {"headcode": "2G17"}
+
+
+@pytest.mark.parametrize("bad", [{"headcode": "bad"}, {"station": "unknown"}, {"timestamp": False},
+                                 {"extra": 0}, {"lat": 0}, {"destination": "<script>"}])
+def test_refuse_bad_train_reports(spool, bad):
+    from twobells.core.places import bundled_stations
+
+    station, _, lat, lon = next(row for row in bundled_stations() if row[1] == "GLO")
+    found = good_file(spool)
+    signal = {"headcode": "2G17", "station": station, "timestamp": time.time()}
+    found["area"]["trains"] = [{**signal, "destination": "Hadfield", "lat": lat, "lon": lon, **bad}]
+    put(spool, found)
+    assert not mirror_of(spool).check()
+    del found["area"]["trains"]
+    found["snapshot"]["trains"] = {"rows": [{"signal": {**signal, **bad}}]}
+    put(spool, found)
+    assert not mirror_of(spool).check()

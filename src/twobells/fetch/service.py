@@ -21,7 +21,7 @@ It starts at boot, and again whenever the web server leaves a request
 the dashboard starts when its view comes on, stops (its snapshot deleted)
 when it goes off, and starts again with new settings when they change and
 still load; settings that don't load leave it as it was. With the
-dashboard off it stops after a minute with nothing to do, so a board-only
+dashboard off and no HDMI train reports it stops after a minute with nothing to do, so a board-only
 Pi Zero stays light (the web server, checking the settings as this does,
 doesn't wake it again for a dashboard whose settings don't load); never with a request waiting, or a search running
 or still finding the roads for the bus maps after it is done. Stopped
@@ -35,16 +35,20 @@ import logging
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import datetime
 from functools import partial
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from ..board.config import settings_from
+from ..board.positions import ScreenReports
 from ..core.errors import ConfigError
+from ..dashboard import trainmap
 from ..dashboard.collector import Collector
-from ..dashboard.config import DashboardSettings, FileWatch, load_dashboard
+from ..dashboard.config import DashboardSettings, FileWatch, dashboard_settings, load_dashboard
 from ..dashboard.history import History
 from ..dashboard.snapshot import Hub
+from ..settings import installs
 from ..settings.config import needs_setup
 from ..settings.installs import Install
 from ..settings.schema import views
@@ -52,6 +56,7 @@ from ..settings.store import Store
 from ..setup import discover
 from ..setup.spool.folder import Spool
 from ..setup.spool.worker import Worker
+from ..sources.darwin import DarwinSource
 from ..timetable.routesetup import document_limits
 from . import handoff
 
@@ -97,6 +102,7 @@ class FetchService:
                                                       while_running=self._searching))
         self.worker = Worker(folder, job_folder=store.folder, load_secrets=store.env, settings=settings,
                              stop=self.stop, on_active=self._active, **worker_options)
+        self._reports: trainmap.TrainMap | None = None
         self._watch: FileWatch | None = None
         self._history: History | None = None
         self._dash: DashboardSettings | None = None
@@ -141,7 +147,7 @@ class FetchService:
             self.hub.touch()
 
     def _tend(self) -> bool:
-        """Each time round: take on changed settings. Whether the dashboard runs, which keeps the service up."""
+        """Each time round: take on changed settings. Whether any feed keeps the service up."""
         first = self._watch is None
         if self._watch is None:
             self._watch = FileWatch(self._store.watched())
@@ -150,7 +156,7 @@ class FetchService:
                 self._settings_changed()
             except Exception as error:  # noqa: BLE001 - the wizard's work carries on
                 log.warning("Can't take on the settings: %s", type(error).__name__)
-        return self.collector is not None
+        return self.collector is not None or self._reports is not None
 
     def _settings_changed(self) -> None:
         try:
@@ -170,12 +176,48 @@ class FetchService:
                 log.info("The dashboard view is off: its pollers stop")
             self._stop_dashboard()
             handoff.remove(self._folder)  # none kept while it is off
+            self._start_reports(env)
             return
         if self._dash is not None:  # the lock passes to the new settings
             dash.lock, self._dash.lock = self._dash.lock, None
             log.info("The settings changed: the dashboard's pollers start again with them")
         self._stop_dashboard()
         self._start_dashboard(dash)
+        self._start_reports(env)
+
+    def _start_reports(self, env: dict) -> None:
+        if not trainmap.configured(env) or not installs.pi_train_reports():
+            return
+        dash, hub, collector = self._dash, self.hub, self.collector
+        dashboard = bool(dash and dash.train and {"where", "area_map"}.intersection(dash.options.show))
+        data = self._store.data()
+        screen = None
+        zone = ZoneInfo("Europe/London")
+        if "board" in views(data, self._install) and "train" in data:
+            settings = settings_from(data, env)
+            board = settings.board
+            zone = ZoneInfo(settings.timezone)
+            if board.positions and "where" in board.show:
+                screen = next((c.policy for c in board.sources if isinstance(c.source, DarwinSource)), None)
+        if not dashboard:
+            if screen is None:
+                return
+            # A screen alone needs neither public dashboard polling nor history.
+            dash = dashboard_settings({"train": data["train"], "dashboard": {"show": ["where"]}},
+                                      env, self._store.folder)
+            hub = Hub(dash.title, dash.walk)
+        if dash is None or hub is None:
+            return
+
+        def quiet() -> bool:
+            if dashboard and collector and not collector.quiet():
+                return False
+            return screen is None or not screen.is_active(datetime.now(zone))
+
+        self._reports = trainmap.TrainMap(dash, hub, quiet, env)
+        if screen is not None:
+            self._reports.publish_screen = ScreenReports(self._spool.snapshots, dash.train_crs).publish
+        self._reports.start()
 
     def _start_dashboard(self, dash: DashboardSettings) -> None:
         if self._history is None:
@@ -201,6 +243,11 @@ class FetchService:
 
     def _stop_dashboard(self) -> None:
         """Stop the pollers and the writer, if they run, and let go of the lock."""
+        if self._reports is not None:
+            self._reports.close()
+            self._reports = None
+        if self._watch is not None:
+            ScreenReports(self._spool.snapshots, "").file.forget()
         # The four are set, and cleared, together.
         if self.collector is None or self.hub is None or self._writer is None or self._dash is None:
             return

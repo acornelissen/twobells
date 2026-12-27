@@ -3212,3 +3212,12 @@ def test_the_desktop_needs_pillow_only():
     assert names == {"pillow"}
     assert any(spec.startswith("inky") for spec in project["optional-dependencies"]["pi"])  # the Pi's, as an extra
     assert "uv tool install twobells" in DESKTOP_GUIDE and "pipx install twobells" in DESKTOP_GUIDE
+
+
+def test_only_fetch_inherits_the_train_subscriptions():
+    keys = {"RDM_STAFF_API_KEY", "NROD_USERNAME", "NROD_PASSWORD", "RDM_TD_BOOTSTRAP",
+            "RDM_TD_USERNAME", "RDM_TD_PASSWORD", "RDM_TD_GROUP"}
+    for name in ("twobells", "twobells-web", "twobells-timetable", "twobells-screen", "twobells-fetch"):
+        unit = _unit(name + ".service")
+        removed = set(" ".join(unit.get("UnsetEnvironment", [])).split())
+        assert keys.isdisjoint(removed) if name == "twobells-fetch" else keys <= removed

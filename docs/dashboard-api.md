@@ -540,7 +540,7 @@ Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
 
 ## `GET /api/area`
 
-The area map combines two independent layers. Buses come from the last BODS fetch. With the optional desktop or Docker rail feeds, the snapshot includes `train_map: true` and the area response includes `trains`, even without a bus timetable. The endpoint returns 404 if neither layer is available. Positions are outside the versioned snapshot. While the map is open the page also checks the train layer every ten seconds. Same [access rules](#access-rules-every-request) and headers as the rest of the API.
+The area map combines two independent layers. Buses come from the last BODS fetch. With the optional rail feeds on desktop, Docker or Pi 4 and 5, the snapshot includes `train_map: true` and the area response includes `trains`, even without a bus timetable. The endpoint returns 404 if neither layer is available. Positions are outside the versioned snapshot. While the map is open the page also checks the train layer every ten seconds. Same [access rules](#access-rules-every-request) and headers as the rest of the API.
 
 ```json
 {

@@ -26,6 +26,8 @@ RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=yes
 # Keys, so the page can say which are set and check settings before saving.
 EnvironmentFile=/etc/twobells/secrets.env
+# Only fetch needs the train describer subscriptions.
+UnsetEnvironment=RDM_STAFF_API_KEY NROD_USERNAME NROD_PASSWORD RDM_TD_BOOTSTRAP RDM_TD_USERNAME RDM_TD_PASSWORD RDM_TD_GROUP
 ExecStart=/opt/twobells/venv/bin/twobells serve --install pi --config /etc/twobells/config.toml --port 8090 --settings-port 8091
 Restart=on-failure
 RestartSec=5

@@ -437,3 +437,53 @@ def test_a_setup_search_sets_the_dashboard_s_timetable_aside_while_it_runs(pi, m
         assert FakeCollector.made[1].aside == [True, False]
     finally:
         running.stop()
+
+
+@pytest.mark.parametrize(("model", "supported"), [
+    (b"4 Model B Rev 1.4\0", True), (b"5 Model B Rev 1.0", True), (b"400 Rev 1.0", True),
+    (b"Compute Module 4 Rev 1.1", True), (b"Zero 2 W Rev 1.0", False), (b"3 Model B Plus", False),
+    (b"4 Model B\0junk", False), (b"5 Model B\xff", False), (b"unknown", False),
+])
+def test_pi_train_report_models(tmp_path, monkeypatch, model, supported):
+    from twobells.settings import installs
+
+    path = tmp_path / "model"
+    monkeypatch.setattr(installs, "MODEL_FILE", path)
+    assert not installs.pi_train_reports()
+    path.write_bytes(b"Raspberry Pi " + model)
+    assert installs.pi_train_reports() is supported
+
+
+@pytest.mark.parametrize("views", [ON, OFF])
+def test_screen_reports_in_fetch_with_or_without_dashboard(pi, monkeypatch, views):
+    from twobells.board.config import settings_from
+    from twobells.dashboard.trainmap import TrainMap
+    from twobells.settings import installs
+
+    store, spool = pi
+    monkeypatch.setattr(installs, "pi_train_reports", lambda: True)
+    monkeypatch.setattr(installs, "FETCH_RUNTIME", spool.folder)
+    monkeypatch.setenv("RUNTIME_DIRECTORY", "/run/twobells-screen")
+    store.config_path.write_text('display = "hdmi-1280x400"\n' + views + '[train]\ncrs = "GLO"\n')
+    started = []
+    monkeypatch.setattr(TrainMap, "start", lambda worker: started.append(worker))
+    for key in ("RDM_STAFF_API_KEY", "NROD_USERNAME", "NROD_PASSWORD", "RDM_TD_BOOTSTRAP",
+                "RDM_TD_USERNAME", "RDM_TD_PASSWORD", "RDM_TD_GROUP"):
+        monkeypatch.setenv(key, "configured")
+    app = service(pi)
+    try:
+        assert app._tend()
+        assert len(started) == 1
+        assert (app.collector is None) == (views == OFF)
+        started[0].publish({(1800000000, "HDF"): {"headcode": "2G17", "timestamp": 1800000000, "station": "Glossop"}})
+        path = spool.snapshots / "train-reports.json"
+        assert path.stat().st_mode & 0o777 == 0o600
+        reports = settings_from(store.data(), store.env()).board.positions.reports
+        assert reports.file.read() == [["GLO", 1800000000, "HDF", "2G17", "Glossop", 1800000000]]
+        monkeypatch.delenv("NROD_USERNAME")
+        store.config_path.write_text(OFF + '[train]\ncrs = "GLO"\n')
+        assert not app._tend()
+        assert started[0].stop.is_set() and not path.exists()
+    finally:
+        app.stop.set()
+        app.run()

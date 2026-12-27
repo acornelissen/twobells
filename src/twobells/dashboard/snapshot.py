@@ -1033,6 +1033,8 @@ class Hub:
         the previous snapshot, and the area map (None without one)."""
         with self._lock:
             version, body, area = self._version, self._body, self._resources.get("area")
+            if "train_map" in self._resources:
+                area = {**(area if isinstance(area, dict) else {}), "trains": self._resources["train_map"]}
             lookups, previous = dict(self._lookups), dict(self._previous)
         return {"version": version, "snapshot": json.loads(body), "lookups": lookups, "previous": previous,
                 "area": area}

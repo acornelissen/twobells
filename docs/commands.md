@@ -45,7 +45,7 @@ The probe does not need a Darwin key. Rail Data Marketplace offers a separate [L
 
 ### Train markers on the Area map
 
-On a desktop, install the optional client as above. The Docker image includes it. Keep your usual train key (`RDM_API_KEY`) and enable trains and either **Where it is** (board rows) or **Around here** (map) on the dashboard. Both settings also enable reports in the departure sheet. Supply the six Network Rail and Kafka values above and `RDM_STAFF_API_KEY` for the staff feed through the server's environment or private secrets file. Keep them out of config.toml. Restart the server. The layer stays off without the seven extra values. There is no change to the Pi.
+On a desktop, install the optional client as above. The Docker image includes it. Keep your usual train key (`RDM_API_KEY`) and enable trains and either **Where it is** (board rows) or **Around here** (map) on the dashboard. Both settings also enable reports in the departure sheet. Supply the six Network Rail and Kafka values above and `RDM_STAFF_API_KEY` for the staff feed through the server's environment or private secrets file. Keep them out of config.toml. Restart the server. The layer stays off without the seven extra values. On Pi 4 and 5 models, add those seven values to the private `/etc/twobells/secrets.env` and restart `twobells-fetch.service`. Only fetch connects to the feeds. With trains and **Where it is** enabled on HDMI, fetch also works without a dashboard during the train polling windows. In that case it uses only the staff board's calls. Pi Zero, Pi 3 and unrecognised models leave the feeds off.
 
 For example, from a checkout with the usual keys in `./secrets.env` and the seven extra values in `~/secrets.env`, run
 

@@ -10,8 +10,24 @@ reads, and what the settings pages tell the owner about it.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
+
+FETCH_RUNTIME = Path("/run/twobells-fetch")
+MODEL_FILE = Path("/sys/firmware/devicetree/base/model")
+
+
+def pi_train_reports() -> bool:
+    """Only known Pi 4 and 5 boards. The units' /proc hides device-tree."""
+    try:
+        with MODEL_FILE.open("rb") as model:
+            name = model.read(128).removesuffix(b"\0").decode("ascii")
+    except (OSError, UnicodeError):
+        return False
+    return bool(re.fullmatch(
+        r"Raspberry Pi (?:[45] Model B|400|500[+]?|Compute Module (?:4S?|5))(?: Rev [0-9]+[.][0-9]+)?", name,
+    ))
 
 
 @dataclass(frozen=True)
