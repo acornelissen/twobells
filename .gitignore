@@ -28,6 +28,8 @@ keytests.json
 *.tmp
 *.sqlite3
 *.sqlite3-*
+# The history database as it was before a schema change, kept once per version
+*.sqlite3.v*
 dashboard.lock
 migrate.lock
 settings.lock
