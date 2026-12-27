@@ -261,6 +261,28 @@ def test_lookups_previous_and_the_area_come_through(spool):
     assert mirror.get("area") == AREA and mirror.get("other") is None
 
 
+def test_map_lookups_preserve_large_rows_and_fall_back_on_empty_rows(spool):
+    data = good_file(spool)
+    data["lookups"][OLD_ID] = {}
+    data["lookups"][BUS_ID]["bus"]["path"] = [[53.4438, -1.9632]] * 5000
+    put(spool, data)
+    mirror = mirror_of(spool)
+    assert mirror.check()
+    assert mirror.lookup(OLD_ID) == data["previous"][OLD_ID]
+    assert mirror.lookup(BUS_ID) == data["lookups"][BUS_ID]
+
+
+def test_a_bus_map_with_an_overflowing_number_keeps_the_last_good_lookups(spool):
+    data = good_file(spool)
+    mirror = mirror_of(spool)
+    assert mirror.check()
+    kept = mirror.lookup(BUS_ID)
+    data["lookups"][BUS_ID]["bus"]["lat"] = "overflow"
+    put(spool, raw=json.dumps(data).replace('"overflow"', '1e999').encode())
+    assert not mirror.check()
+    assert mirror.lookup(BUS_ID) == kept
+
+
 def test_age_and_health_follow_the_files_made(spool):
     clock = Clock()
     good_file(spool, clock)

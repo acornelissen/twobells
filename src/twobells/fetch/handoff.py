@@ -56,7 +56,17 @@ from ..dashboard.collector import HEALTHY_AGE
 from ..dashboard.snapshot import PARTS, Hub, encode, first_version
 from ..settings import modes as mode_list
 from ..settings import show as show_items
-from ..setup.spool.checks import CLOCK_SKEW_S, Refused, check_dict, check_int, check_num, check_obj, check_str, parse
+from ..setup.spool.checks import (
+    CLOCK_SKEW_S,
+    Refused,
+    check_dict,
+    check_int,
+    check_num,
+    check_obj,
+    check_str,
+    decode_utf8,
+    parse,
+)
 from ..setup.spool.folder import Spool
 from ..setup.spool.runner import ACTIVE_EVERY_S, Poster
 
@@ -203,6 +213,19 @@ class SnapshotWriter:
             self._thread.join(timeout)
 
 
+def _compact(rows: dict) -> None:
+    """Keep validated rows as JSON instead of two generations of Python map points."""
+    for key, row in rows.items():
+        try:
+            text = encode(row)
+        except ValueError:
+            raise Refused("lookup has a non-finite number") from None
+        # Share unusually large rows rather than expanding a copy per connection.
+        # An empty row must still fall back to the previous generation.
+        if row and len(text) <= 64 * 1024:
+            rows[key] = text
+
+
 class SnapshotMirror:
     """The fetch service's snapshot, read from the spool, for the web server
     on a Pi: a snapshot.SnapshotSource, as the Hub is elsewhere. Until the
@@ -234,8 +257,8 @@ class SnapshotMirror:
         shown = json.loads(placeholder.current()[1])
         self._version = shown["version"] = first_version(clock())  # its own, from when this run started
         self._body = encode(shown).encode("ascii")
-        self._lookups: dict[str, dict] = {}
-        self._previous: dict[str, dict] = {}
+        self._lookups: dict[str, str | dict] = {}
+        self._previous: dict[str, str | dict] = {}
         self._area: dict | None = None
         self._shown: tuple[str, int] | None = None  # the (run, version) on show
         self._made: float | None = None
@@ -265,7 +288,13 @@ class SnapshotMirror:
             body = Spool.read(self._path, MAX_SNAPSHOT_BYTES, delete=False)
             if body is None:
                 return False
-            found = check(parse(body, MAX_DEPTH), self._clock())
+            # Release the raw file before expanding up to 4 MiB of JSON into objects.
+            text = decode_utf8(body)
+            del body
+            found = check(parse(text, MAX_DEPTH), self._clock())
+            del text
+            _compact(found["lookups"])
+            _compact(found["previous"])
         except Refused as why:
             log.warning("Refused the fetch service's snapshot: %s; the last one stays", why)
             return False
@@ -339,7 +368,8 @@ class SnapshotMirror:
 
     def lookup(self, row_id: str) -> dict | None:
         with self._lock:
-            return self._lookups.get(row_id) or self._previous.get(row_id)
+            row = self._lookups.get(row_id) or self._previous.get(row_id)
+        return json.loads(row) if isinstance(row, str) else row
 
     def get(self, name: str) -> dict | None:
         with self._lock:

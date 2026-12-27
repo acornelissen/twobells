@@ -105,10 +105,18 @@ def _no_constant(name: str):
     raise ValueError(f"{name} is not a number")
 
 
-def parse(body: bytes, max_depth: int = MAX_DEPTH):
+def decode_utf8(body: bytes) -> str:
+    try:
+        return body.decode("utf-8")
+    except UnicodeDecodeError:
+        raise Refused("not JSON") from None
+
+
+def parse(body: bytes | str, max_depth: int = MAX_DEPTH):
     """Strict JSON: UTF-8, no NaN or Infinity, no deeper than `max_depth`."""
     try:
-        value = json.loads(body.decode("utf-8"), parse_constant=_no_constant)
+        text = decode_utf8(body) if isinstance(body, bytes) else body
+        value = json.loads(text, parse_constant=_no_constant)
     except (ValueError, RecursionError):
         raise Refused("not JSON") from None
     if too_deep(value, max_depth):
