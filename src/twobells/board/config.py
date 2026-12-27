@@ -300,7 +300,7 @@ def _tracker(section: dict, env: Mapping[str, str], bus: PollPolicy) -> Tracker 
         strips[str(line)] = RouteStrip(str(line), label, tuple(_route_stop(line, e) for e in stops))
     boxes = [strip.box() for strip in strips.values()]
     box = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
-    source = BodsVehicleSource(_secret(env, "BODS_API_KEY"), box, set(strips))
+    source = BodsVehicleSource(_secret(env, "BODS_API_KEY"), box, set(strips), bus_page=True)
     interval = timedelta(seconds=whole(section, "position_interval_seconds", 30, "[bus] "))
     if interval < timedelta(seconds=10):
         raise ConfigError("position_interval_seconds must be at least 10; BODS refreshes every 10 s")

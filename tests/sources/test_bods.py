@@ -1,11 +1,15 @@
 import dataclasses
+import logging
 from datetime import UTC
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
 
 import pytest
 
 from tests.paths import FIXTURES
+from twobells.core.net import TooLarge
 from twobells.core.safexml import TooManyElements
+from twobells.sources import bods
 from twobells.sources.bods import (
     MAX_RESPONSE_BYTES,
     MAX_RESPONSE_ELEMENTS,
@@ -184,8 +188,6 @@ def test_errors_never_carry_the_api_key():
 
 
 def test_an_answer_over_the_cap_says_so_without_the_key():
-    from twobells.core.net import TooLarge
-
     def oversized_get(url, max_bytes):
         raise TooLarge(f"Response larger than {max_bytes} bytes")
 
@@ -319,3 +321,31 @@ def test_reads_when_a_position_was_recorded(sent, read):
     vehicle = parse_siri_vm(FIXTURE)[0]
     found = recorded_time(dataclasses.replace(vehicle, recorded_at=sent))
     assert (found.astimezone(UTC).isoformat() if found else None) == read
+
+
+@pytest.mark.parametrize(("failure", "result"), [
+    (None, "received"),
+    (TimeoutError("slow"), "timeout"),
+    (URLError(TimeoutError("slow")), "timeout"),
+    (HTTPError("https://example.invalid/?api_key=secret", 503, "busy", {}, None), "http_error"),
+    (OSError("offline"), "error"),
+    (TooLarge("over cap"), "too_large"),
+])
+def test_one_private_timing_per_request(monkeypatch, caplog, failure, result):
+    ticks = iter([10.0, 10.125])
+    monkeypatch.setattr(bods, "monotonic", lambda: next(ticks))
+
+    def get(url, limit):
+        if failure is not None:
+            raise failure
+        return FIXTURE
+
+    source = BodsVehicleSource("secret", BOX, {"341"}, http_get=get, bus_page=True)
+    with caplog.at_level(logging.INFO, logger=bods.__name__):
+        if failure is None:
+            source.fetch()
+        else:
+            with pytest.raises((RuntimeError, AnswerTooBig)):
+                source.fetch()
+    assert caplog.messages == [f"BODS positions purpose=bus_page result={result} duration_ms=125"]
+    assert "secret" not in caplog.text and "boundingBox" not in caplog.text

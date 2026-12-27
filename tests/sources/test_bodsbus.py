@@ -1,3 +1,4 @@
+import logging
 import os
 from dataclasses import replace
 from datetime import date, datetime, timedelta
@@ -877,3 +878,15 @@ def test_changed_operators_with_same_stops_wait_for_a_matching_timetable(tmp_pat
     timetable.save(tmp_path, schedule(operators=("BNML",)))
     assert bus.unusable() is None and not bus.falling_back
     assert bus.fetch()[0].destination == "Hadfield"
+
+
+def test_position_timings_count_each_box_but_not_reused_strips(tmp_path, caplog):
+    bods = Bods(city, at(10, 4))
+    bus = city_source(tmp_path, bods)
+    with caplog.at_level(logging.INFO, logger="twobells.sources.bods"):
+        bus.fetch()
+        bus.live_strips(reuse=True)
+    timings = [r.message for r in caplog.records if r.name == "twobells.sources.bods"]
+    assert len(timings) == len(bods.asked) == 1 + MAX_SMALL_BOXES
+    assert timings[0].startswith("BODS positions purpose=departures result=too_large duration_ms=")
+    assert all(line.startswith("BODS positions purpose=departures result=received duration_ms=") for line in timings[1:])

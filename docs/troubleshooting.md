@@ -98,6 +98,18 @@ Start with the settings' [Overview](settings.md#overview): it says what is worki
 | `update.sh` says the SD card is too full for the board to save its state | Less than 10 MB, or room for fewer than 1000 files, is free where the board saves its state, so the board couldn't save it | `df -h /var/lib/twobells` and `df -i /var/lib/twobells` say how much is free; make room (`sudo apt-get clean`, `sudo journalctl --vacuum-size=50M`), then run `update.sh` again |
 | `update.sh` says the e-paper board `drew on the new release, but couldn't save its state` | The SD card filled up, ran out of files or went read-only during the update. The new release stays and is in use: the rest of the update goes on as far as the card lets it, and `update.sh` (and `upgrade.sh`) end with status `110`, saying which the card is. The first upgrade from 0.5.3 or earlier runs that release's `upgrade.sh`, which on a read-only card ends `1` after `rm` errors instead | Make room as in the row above. If the card has gone read-only (`touch /var/lib/twobells/x` as root says `Read-only file system`), it may be failing: [back it up](backup.md) and restart the Pi. What the card wouldn't let it do (turn the timetable units on, remove older releases, clear its work in `/tmp`) it names, and the next update or a restart does. If it says there's room now, the board's next run, within a minute, saves its state: `systemctl status twobells` says whether it did. If it says the update `stopped part way, after keeping the new release`, a step failed for another reason (its error is above): see to the card, then run `update.sh` again |
 
+## Timing live bus requests
+
+On a Pi, compare the dashboard (`twobells-fetch`) and HDMI screen over the same period. Each BODS position request produces one INFO line, including successful requests and retries for smaller areas.
+
+```sh
+journalctl -u twobells-fetch -u twobells-screen --since "1 hour ago" -g 'BODS positions ' -o short-iso
+```
+
+For example, `BODS positions purpose=departures result=received duration_ms=425` means the download took 425 ms. `departures` covers the timetable and its live positions. `bus_page` covers the HDMI route page. The timing ends before XML parsing, so `received` can include empty feeds and invalid documents.
+
+Count `result=timeout` against all timing lines for the same service and purpose. Other results are `http_error`, `too_large` and `error`. Count only these INFO lines. A fallback warning does not represent another request. The timing lines omit keys, URLs, route names and coordinates.
+
 ## Logging the screen's timings
 
 `twobells run --loop --timings` logs a line a second: how long that second's board took to make and to show, and how much of the screen changed. It also says when frames are skipped. To have the screen's service run it, give the service a drop-in file with that command. These commands write one with `tee`, so no editor is needed, and restart the screen onto it:

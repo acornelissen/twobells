@@ -6,17 +6,22 @@ area around the configured route strips is asked for, so responses stay small.
 
 from __future__ import annotations
 
+import logging
 import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from time import monotonic
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 
 from ..core import safexml
 from ..core.errors import redact_keys
 from ..core.net import TooLarge, get_bytes
 from ..core.places import BODS_BASE_URL
+
+log = logging.getLogger(__name__)
 
 # A busy town's worth of vehicles is well under this; anything bigger is refused.
 MAX_RESPONSE_BYTES = 2_000_000
@@ -186,6 +191,8 @@ class BodsVehicleSource:
         base_url: str = BODS_BASE_URL,
         http_get: HttpGetBytes = get_bytes,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        *,
+        bus_page: bool = False,
     ) -> None:
         self._api_key = api_key
         self._box = box
@@ -193,6 +200,7 @@ class BodsVehicleSource:
         self._base_url = base_url.rstrip("/")
         self._http_get = http_get
         self._now = now
+        self._purpose = "bus_page" if bus_page else "departures"
 
     def _url(self) -> str:
         params = {
@@ -206,12 +214,27 @@ class BodsVehicleSource:
         than MAX_RESPONSE_BYTES). AnswerTooBig if it is bigger; RuntimeError,
         without the key, for anything else that stops the asking."""
         max_bytes = min(max_bytes, MAX_RESPONSE_BYTES)
+        url = self._url()
+        result = "error"
+        started = monotonic()
         try:
-            body = self._http_get(self._url(), max_bytes)
+            body = self._http_get(url, max_bytes)
+            result = "received"
         except TooLarge:
+            result = "too_large"
             raise AnswerTooBig(f"BODS's answer for the box was over {max_bytes:,} bytes") from None
         except Exception as error:  # noqa: BLE001 - re-raised without the key
+            reason = error.reason if isinstance(error, URLError) else error
+            if isinstance(reason, TimeoutError):
+                result = "timeout"
+            elif isinstance(error, HTTPError):
+                result = "http_error"
             raise RuntimeError(redact_keys(str(error))) from None
+        finally:
+            # One entry per HTTP attempt, including smaller boxes. Neither
+            # the URL nor an exception is safe to log (key and coordinates).
+            log.info("BODS positions purpose=%s result=%s duration_ms=%d",
+                     self._purpose, result, round((monotonic() - started) * 1000))
         now = self._now()
         return [v for v in parse_siri_vm(body) if _line_key(v.line) in self._lines and _fresh(v, now)]
 
