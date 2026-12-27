@@ -4,6 +4,16 @@ Notable changes to this project. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-27
+
+### Changed
+
+- The HDMI screen reuses the dashboard’s live BODS bus positions to reduce duplicate requests. It polls independently when the shared feed is unavailable or stale, or when the bus page needs wider coverage.
+
+### Added
+
+- [Request timings](docs/troubleshooting.md#timing-live-bus-requests) show how long each BODS position download took and whether it succeeded, timed out or failed.
+
 ## [0.13.0] - 2026-12-27
 
 ### Added
@@ -456,7 +466,8 @@ The first release.
 - A network guard for the Pi's web server: nftables rules for it alone (`deploy/pi/twobells-web.nft`), loaded at boot by `twobells-guard.service` and matching the server by the cgroup systemd puts in their set (`NFTSet=`, systemd 254 or later, so Raspberry Pi OS Trixie on a Pi Zero or Pi 1), that keep it from connecting out to the internet and keep port 8090 to the home network. They back up the unit's systemd IP firewall, which a Pi Zero's kernel can't apply ("Preparation of BPF allow maps failed"). `install.sh` and `update.sh` install `nftables`. The server checks at start whether it can connect out, warns in its log if it can, and the settings' Overview shows **Network guard**: On, Off (a problem) or Can't tell.
 - A wall-tablet mode for the dashboard at `/?kiosk`: one screen with no controls, the station-board look by default, a shift of a pixel or two every few minutes against burn-in, dimmed in quiet hours, a large banner when the times stop updating, and a reload at 03:30.
 
-[Unreleased]: https://github.com/acornelissen/twobells/compare/v0.13.0...main
+[Unreleased]: https://github.com/acornelissen/twobells/compare/v0.14.0...main
+[0.14.0]: https://github.com/acornelissen/twobells/releases/tag/v0.14.0
 [0.13.0]: https://github.com/acornelissen/twobells/releases/tag/v0.13.0
 [0.12.0]: https://github.com/acornelissen/twobells/releases/tag/v0.12.0
 [0.11.0]: https://github.com/acornelissen/twobells/releases/tag/v0.11.0
