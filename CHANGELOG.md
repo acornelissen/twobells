@@ -4,6 +4,21 @@ Notable changes to this project. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-27
+
+### Added
+
+- [Optional train reports](docs/commands.md#train-markers-on-the-area-map) show recent signal crossings on the Area map, dashboard rows, departure sheets and HDMI screens. Reports expire after five minutes.
+- On Raspberry Pi 4 and 5, the fetch service shares train reports with the dashboard and HDMI screen. The screen can use reports with the dashboard switched off.
+
+### Changed
+
+- The HDMI renderer uses less memory by drawing directly from the board’s colour palette.
+
+### Fixed
+
+- The train describer accepts starred berth identifiers and reports rejected messages by reason.
+
 ## [0.12.0] - 2026-12-27
 
 ### Added
@@ -441,7 +456,8 @@ The first release.
 - A network guard for the Pi's web server: nftables rules for it alone (`deploy/pi/twobells-web.nft`), loaded at boot by `twobells-guard.service` and matching the server by the cgroup systemd puts in their set (`NFTSet=`, systemd 254 or later, so Raspberry Pi OS Trixie on a Pi Zero or Pi 1), that keep it from connecting out to the internet and keep port 8090 to the home network. They back up the unit's systemd IP firewall, which a Pi Zero's kernel can't apply ("Preparation of BPF allow maps failed"). `install.sh` and `update.sh` install `nftables`. The server checks at start whether it can connect out, warns in its log if it can, and the settings' Overview shows **Network guard**: On, Off (a problem) or Can't tell.
 - A wall-tablet mode for the dashboard at `/?kiosk`: one screen with no controls, the station-board look by default, a shift of a pixel or two every few minutes against burn-in, dimmed in quiet hours, a large banner when the times stop updating, and a reload at 03:30.
 
-[Unreleased]: https://github.com/acornelissen/twobells/compare/v0.12.0...main
+[Unreleased]: https://github.com/acornelissen/twobells/compare/v0.13.0...main
+[0.13.0]: https://github.com/acornelissen/twobells/releases/tag/v0.13.0
 [0.12.0]: https://github.com/acornelissen/twobells/releases/tag/v0.12.0
 [0.11.0]: https://github.com/acornelissen/twobells/releases/tag/v0.11.0
 [0.10.0]: https://github.com/acornelissen/twobells/releases/tag/v0.10.0
