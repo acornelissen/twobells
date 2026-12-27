@@ -539,7 +539,7 @@ Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
 
 ## `GET /api/area`
 
-The area map: every live bus on our lines around our stops, from the bus poller's last BODS fetch (no extra calls). 404 until the buses have been checked with a usable timetable, and again while there is none. Not part of the snapshot and not versioned: the page asks again with each snapshot while the map is open, and every 25 s or so for its summary. Same [access rules](#access-rules-every-request) and headers as the rest of the API.
+The area map combines two independent layers. Buses come from the last BODS fetch. With the optional desktop or Docker rail feeds, the snapshot includes `train_map: true` and the area response includes `trains`, even without a bus timetable. The endpoint returns 404 if neither layer is available. Positions are outside the versioned snapshot. While the map is open the page also checks the train layer every ten seconds. Same [access rules](#access-rules-every-request) and headers as the rest of the API.
 
 ```json
 {
@@ -555,11 +555,12 @@ The area map: every live bus on our lines around our stops, from the bus poller'
 ```
 
 - `fetched_at` is when the buses were last checked; `age_s` is a report's age then, so the page works ages out from `recorded_at`.
+- `trains` contains up to ten matched services. Each has `headcode`, `destination`, `station`, the station coordinates `lat` and `lon`, and `timestamp` (Unix seconds of the signal report). Reports expire after five minutes. An empty array means there are no current matches. Bus fields can be absent on a train-only map.
 - `box` is west, south, east, north around the timetable's positioned stops (about 1 km wider), or `null`. Only buses inside it, on lines our timetable has, reported in the last 10 minutes, are sent; at most 80.
 - `destination` is the timetabled journey's when the bus was matched to one, else the bus's own. `next_stop` is the next positioned stop on that journey, or `null` when it wasn't matched or the stop isn't positioned. `bearing` and `recorded_at` can be `null`.
 - `stops` are our stops that have a position, by label.
 - `routes`: for each line and destination, `path`: the road through the positioned stops of its longest journey, in order, as `[lat, lon]` pairs (at least two, every stop among them), as for `/api/bus/<id>`: straight between stops the timetable has no road for. At most 40. Only journeys calling at your stops are drawn, not those kept only to find an inbound bus.
-- **On the page:** "Around here" has an **Area map** button opening a dialog with the map (line numbers on the bus markers, words in the popups), real zoom and "Show the whole area" buttons, the OpenStreetMap credit, and the same buses listed in words, each with a "Show on map" button. It also lists the stations on the train line in order, from the rows' calling points (and `previous_points`), with each train that has a `position` placed at or between stations, in words.
+- **On the page:** "Around here" has an **Area map** button opening a dialog with the map (line numbers on the bus markers, words in the popups), real zoom and "Show the whole area" buttons, the OpenStreetMap credit, and the same trains and buses listed in words, each with a "Show on map" button. It also lists the stations on the train line in order, from the rows' calling points (and `previous_points`), with each train that has a `position` placed at or between stations, in words.
 
 ---
 

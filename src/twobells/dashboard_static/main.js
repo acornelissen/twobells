@@ -20,7 +20,7 @@ import { renderHero, setUpHero } from "./hero.js";
 import { openSheet, refreshSheet, setUpSheet } from "./sheet.js";
 import { setUpMap } from "./map.js";
 import { markBusRows, renderDisruptions } from "./disruptions.js";
-import { renderArea, setUpArea } from "./area.js";
+import { renderArea, setUpArea, tickArea } from "./area.js";
 import { icon } from "./icons.js";
 import { noteConnection, pill, placeName } from "./header.js";
 import { applyDim, drawBanner, drawNightClock, fitKioskRows, isKiosk, startKiosk } from "./kiosk.js";
@@ -154,6 +154,7 @@ function tick() {
   tickStrips(new Map([...rowsById].map(([id, e]) => [id, e.row])), parseAt(snapshot.generated_at));
   attempt("next to catch", () => renderHero(rowsById, heroContext()));
   if (!kiosk) {
+    if (shows("area_map")) tickArea().catch(() => {});
     if (shows("remind")) tickAlerts(rowsById, snapshot?.metro);
     updateReminders(rowsById, shows("remind"));
   }

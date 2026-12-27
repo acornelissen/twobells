@@ -47,7 +47,8 @@ All of this shows until **What to show** on the [Dashboard page](settings.md#das
   ![The trains and buses in the TFT look, with On time in a green pill, Exp 07:19 in a yellow one and Cancelled in a red one](images/dashboard-tft.png)
 
   ![The trains and buses in the Split-flap look, each time, destination and status a letter a tile](images/dashboard-flap.png)
-- **Around here:** **Trains on the line**, your line's stations with each train placed where it is (across the page where there is room, with the trains listed in words too), and **Buses nearby**, how many buses on your lines are around your stops, with **Area map**: a street map of them, their routes and your stops, and the same buses listed in words, each with **Show on map**.
+- **Around here** shows your trains on a line diagram. Open **Area map** to see live buses on your lines, their routes and your stops. With the [train map feeds](commands.md#train-describer-probe) on a desktop or in Docker you can also see recent train movements, even without buses. Choose **Show on map** in the list to find a particular train or bus.
+- **Train markers** carry the train's four-character reporting number. Each marks the station linked to its last matched signal report. The list gives its destination, station and report age. The train may already be further along the line. Reports disappear after five minutes. Some stations have no matching signals.
 
   ![A train waiting at Hadfield on the line through Glossop to Manchester Piccadilly](images/dashboard-line.png)
 

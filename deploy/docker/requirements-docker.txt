@@ -1,5 +1,7 @@
 # Exact versions with hashes for the dashboard container (python:3.12-slim,
 # glibc, amd64 or arm64). Installed with --require-hashes --only-binary=:all:.
+kafka-python==3.0.11 \
+    --hash=sha256:9d10cab4e11e02545d82c7e5af5702da5aa46dd4eccd11ad92a50bf6dbbecd14
 pillow==13.0.0 \
     --hash=sha256:02464da86f561f410e13b061ec37c3068a9cb557a095494157742d07b3c24a27 \
     --hash=sha256:04a63720f79e22fd54d897c233a68314c50ca0603360f54ce2bd5db8f0f43782 \

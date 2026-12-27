@@ -684,8 +684,15 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(found)
 
     def _area(self) -> None:
-        """The area map: live buses around our stops, from the last bus poll."""
+        """Combine the independently published bus and train layers."""
         found = self.hub.get("area")
+        trains = self.hub.get("train_map")
+        if isinstance(trains, list):
+            from ..sources.trainmap import MAX_AGE
+
+            now = time.time()
+            found = {**(found if isinstance(found, dict) else {}),
+                     "trains": [v for v in trains if 0 <= now - v["timestamp"] < MAX_AGE]}
         if found is None:
             self._error(404)
         else:

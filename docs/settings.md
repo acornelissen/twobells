@@ -115,7 +115,7 @@ How the board is doing is on the [Overview](#overview), under **On the board**: 
   - **Disruption:** disruption on your journeys, under Next to catch, its links on bus rows, and its announcements to screen readers.
   - **Weather:** the forecast, and the rain sentence under Next to catch, or the weather now beside the time in its place.
   - **Last buses:** when each line's last bus goes, under the buses and in a bus's details.
-  - **Around here:** trains on the line, and the map of buses nearby.
+  - **Around here:** trains on the line and the map of nearby trains and buses.
   - **Remind me:** reminders to leave, from Next to catch and a departure's details.
   - **Calling at:** the first train's stops, under its row.
   - **Coaches:** a train's coaches, in its details.

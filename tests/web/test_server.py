@@ -2102,3 +2102,15 @@ def test_journeys_page_and_timetable_obey_dashboard_access_rules(server):
     server.app.dashboard_on = lambda: False
     for url in (path, "/journeys"):
         assert server.request(url)[0].status == 404
+
+
+def test_area_accepts_trains_without_buses_and_keeps_layers_independent(server):
+    hub = server.app.hub
+    train = {"headcode": "2G43", "timestamp": time.time() - 5}
+    hub.put("train_map", [train, train | {"timestamp": time.time() - 301}])
+    assert json.loads(server.request("/api/area")[1]) == {"trains": [train]}
+    assert json.loads(server.request("/api/snapshot")[1])["train_map"] is True
+    hub.put("area", AREA)
+    assert json.loads(server.request("/api/area")[1]) == AREA | {"trains": [train]}
+    hub.put("train_map", [])
+    assert json.loads(server.request("/api/area")[1]) == AREA | {"trains": []}

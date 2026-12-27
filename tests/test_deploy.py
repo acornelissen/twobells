@@ -26,7 +26,7 @@ def test_base_image_is_pinned_by_digest():
 def test_dependencies_come_from_hashed_wheels_only():
     assert "--require-hashes" in DOCKERFILE and "--only-binary=:all:" in DOCKERFILE
     pins = re.findall(r"^([a-z0-9-]+)==\S+ \\$", REQUIREMENTS, re.M)
-    assert pins == ["pillow", "tzdata"]
+    assert pins == ["kafka-python", "pillow", "tzdata"]
     for block in re.split(r"\n(?=[a-z])", REQUIREMENTS.split("\n", 2)[2]):
         if "==" in block:
             assert re.search(r"--hash=sha256:[0-9a-f]{64}", block)

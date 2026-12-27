@@ -121,7 +121,7 @@
           <ul id="line-train-list" class="line-trains line-train-list" aria-label="Trains placed on the line"></ul>
         </div>
         <div id="area-buses">
-          <h3>Buses nearby</h3>
+          <h3 id="area-nearby">Buses nearby</h3>
           <p id="area-summary" class="section-meta"></p>
           <button type="button" id="area-open" class="quiet" data-focus-key="area-open">Area map</button>
         </div>
@@ -239,12 +239,13 @@
       <button type="button" id="area-zoom-out" class="quiet"><span aria-hidden="true">−</span> Zoom out</button>
       <button type="button" id="area-fit" class="quiet">Show the whole area</button>
     </div>
-    <div id="area-map" class="map" role="region" aria-label="Map of the buses around your stops. They are listed below."></div>
+    <div id="area-map" class="map" role="region" aria-label="Live positions, also listed below."></div>
     <p class="map-credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. <a href="https://www.openstreetmap.org/fixthemap">Fix the map</a>.</p>
-    <h3>Buses on your lines</h3>
+    <h3 id="area-lines">Buses on your lines</h3>
+    <p id="area-rail-note" hidden>Train markers show the station linked to the last signal report. Positions are approximate. Rail data from Network Rail.</p>
     <p id="area-dialog-summary"></p>
     <ul id="area-vehicles" class="area-list"></ul>
-    <h3>Your stops</h3>
+    <h3 id="area-stop-heading">Your stops</h3>
     <ul id="area-stops" class="area-list"></ul>
   </div>
 </dialog>

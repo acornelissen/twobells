@@ -1506,12 +1506,8 @@ def test_a_disruption_link_keeps_the_focus_across_snapshots():
     assert found == ["dis-link:aaaaaaaaaaaaaaaa", True]
 
 
-@needs_node
-def test_the_area_map_keeps_the_focus_and_the_open_popup_across_snapshots():
-    # WCAG 2.4.3: each snapshot redraws the open area map's list and markers;
-    # the focused "Show on map" button and the bus's open popup must survive it.
-    area = json.dumps(_fixture("dashboard_area.json"))
-    found = run_js("""
+def _area_map(area, steps):
+    return run_js("""
         import { register } from "node:module";
         // Leaflet itself needs a real browser: a stand-in that keeps what the page asks of it.
         register("data:text/javascript," + encodeURIComponent(`
@@ -1537,7 +1533,8 @@ def test_the_area_map_keeps_the_focus_and_the_open_popup_across_snapshots():
         };
         globalThis.CSS = { escape: (text) => text };
         globalThis.matchMedia = () => ({ matches: true });
-        globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => (AREA),
+        let response = (AREA);
+        globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => response,
           headers: { get: (name) => (name === "Content-Type" ? "application/json" : null) } });
         document.head = document.createElement("head");
         document.head.append = (link) => { for (const [type, fn] of link.listeners) if (type === "load") fn(); };
@@ -1551,14 +1548,55 @@ def test_the_area_map_keeps_the_focus_and_the_open_popup_across_snapshots():
         document.body.append(dialog, h("p", { id: "osm-credit" }), h("button", { id: "area-zoom-in" }),
           h("button", { id: "area-zoom-out" }), h("button", { id: "area-fit" }),
           h("section", { id: "area" }, h("div", { id: "line-part" }), h("p", { id: "line-summary" }),
-            h("ul", { id: "line-diagram" }), h("ul", { id: "timetable-changes" }),
+            h("ul", { id: "line-diagram" }), h("div", { id: "line-track" }),
+            h("div", { id: "line-rail" }), h("ul", { id: "line-train-list" }), h("ul", { id: "timetable-changes" }),
             h("div", { id: "area-buses" }, h("p", { id: "area-summary" }),
               h("button", { id: "area-open", "data-focus-key": "area-open" }))));
-        const { setUpArea, renderArea } = await import("./area.js");
+        const { setUpArea, renderArea, tickArea } = await import("./area.js");
         setUpArea();
         const opener = document.getElementById("area-open");
         await opener.listeners.find(([type]) => type === "click")[1]({ currentTarget: opener });
         const buttons = () => document.getElementById("area-vehicles").querySelectorAll("button");
+    """.replace("(AREA)", f"({area})") + steps)
+
+
+@needs_node
+def test_train_only_map_moves_an_open_marker_and_drops_old_reports():
+    found = _area_map("""{ trains: [
+        { headcode: "2G43", station: "Glossop", destination: "Manchester Piccadilly",
+          lat: 53.44, lon: -1.95, timestamp: Date.now() / 1000 - 5 },
+        { headcode: "1A10", lat: 53, lon: -2, timestamp: Date.now() / 1000 - 305 },
+    ] }""", """
+        const snapshot = { trains: { rows: [], station: "Glossop" }, train_map: true };
+        await renderArea(snapshot);
+        const list = document.getElementById("area-vehicles");
+        const first = spoken(list);
+        const count = buttons().length;
+        buttons()[0].listeners.find(([type]) => type === "click")[1]({});
+        response.trains[0].station = "Dinting";
+        response.trains[0].lon = -1.97;
+        const start = Date.now();
+        Date.now = () => start + 11000;
+        await tickArea();
+        const moved = markers.at(-1);
+        const second = spoken(list);
+        Date.now = () => start + 301000;
+        await tickArea();
+        console.log(JSON.stringify({ count, first, second, open: moved.open, position: moved.getLatLng(),
+          hidden: document.getElementById("area-buses").hidden, left: buttons().length }));
+    """)
+    assert found["count"] == 1 and not found["hidden"]
+    assert "2G43" in found["first"] and "Glossop" in found["first"] and "1A10" not in found["first"]
+    assert found["open"] and found["position"] == [53.44, -1.97]
+    assert "Dinting" in found["second"] and found["left"] == 0
+
+
+@needs_node
+def test_the_area_map_keeps_the_focus_and_the_open_popup_across_snapshots():
+    # WCAG 2.4.3: each snapshot redraws the open area map's list and markers;
+    # the focused "Show on map" button and the bus's open popup must survive it.
+    area = json.dumps(_fixture("dashboard_area.json"))
+    found = _area_map(area, """
         const second = buttons()[1];
         second.focus();
         second.listeners.find(([type]) => type === "click")[1]({});
@@ -1572,7 +1610,7 @@ def test_the_area_map_keeps_the_focus_and_the_open_popup_across_snapshots():
           count: buttons().length, redrawn: fresh !== second, focused: document.activeElement === fresh,
           popups: markers.slice(before).map((m) => m.open), jumped, glided: scrolled,
         }));
-    """.replace("(AREA)", f"({area})"))
+    """)
     assert found["count"] > 1 and found["redrawn"] is True
     assert found["focused"] is True
     assert found["popups"] == [i == 1 for i in range(found["count"])]
@@ -6432,3 +6470,21 @@ def test_a_long_delay_keeps_the_reminder_available_without_resurrecting_a_remove
         console.log(JSON.stringify([kept, saved.size]));
     """)
     assert found == [True, 0]
+
+
+@needs_node
+def test_area_map_mixes_train_reports_with_existing_buses():
+    area = _fixture("dashboard_area.json")
+    found = _area_map(json.dumps(area), """
+        response.trains = [{headcode: "2G43", station: "Glossop", destination: "Manchester Piccadilly",
+          lat: 53.44, lon: -1.95, timestamp: Date.now() / 1000 - 5}];
+        await renderArea({ buses: {rows: []}, train_map: true });
+        const list = spoken(document.getElementById("area-vehicles"));
+        const before = buttons().length;
+        response.trains = [];
+        await renderArea({ buses: {rows: []}, train_map: true });
+        console.log(JSON.stringify({before, list, after: buttons().length}));
+    """)
+    assert found["before"] == len(area["vehicles"]) + 1
+    assert "2G43" in found["list"] and area["vehicles"][0]["line"] in found["list"]
+    assert found["after"] == len(area["vehicles"])

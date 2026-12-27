@@ -41,7 +41,19 @@ For live traffic, install the optional client with `mise exec -- uv sync --locke
 
 Each station lists its STANOX location numbers and matching [SMART steps](https://wiki.openraildata.com/index.php/Reference_data). A dash means a field is unavailable. With Kafka configured and at least one area found, the probe listens to the national `TD_ALL_SIG_AREA` topic over verified TLS for ten minutes from the latest offsets. It commits no offsets. It reports national record and rejection counts with a breakdown by reason, then counts all CA steps in each selected area and lists distinct train headcodes. An area can cover many stations. These counts cannot identify a particular departure. No usable national records means the sample failed.
 
-The probe does not need a Darwin key. Rail Data Marketplace offers a separate [Live Departure Board staff feed](https://raildata.org.uk/dashboard/dataProduct/P-53613c24-0205-4d3b-919a-b338858e130e/documentation). Checking its train identifiers against the observed headcodes is a separate step.
+The probe does not need a Darwin key. Rail Data Marketplace offers a separate [Live Departure Board staff feed](https://raildata.org.uk/dashboard/dataProduct/P-53613c24-0205-4d3b-919a-b338858e130e/documentation). The dashboard uses this feed to match the headcodes.
+
+### Train markers on the Area map
+
+On a desktop, install the optional client as above. The Docker image includes it. Keep your usual train key (`RDM_API_KEY`) and enable trains and **Around here** on the dashboard. Supply the six Network Rail and Kafka values above and `RDM_STAFF_API_KEY` for the staff feed through the server's environment or private secrets file. Keep them out of config.toml. Restart the server. The layer stays off without the seven extra values. There is no change to the Pi.
+
+For example, from a checkout with the usual keys in `./secrets.env` and the seven extra values in `~/secrets.env`, run
+
+```sh
+mise exec -- uv run --no-sync --env-file ~/secrets.env twobells serve --config config.toml --secrets secrets.env
+```
+
+The dashboard checks up to ten departures once a minute, starting 20 minutes back to follow recent departures. It honours the destination filter. The optional `RDM_DETAILS_API_KEY` lets it use earlier calls from Service Details for trains approaching your station. A marker needs a matching headcode, station, direction of movement and time. The open map checks for updates every ten seconds. The service reads the last five minutes of signals on connection and commits no Kafka offsets.
 
 Reference data supplied by Network Rail.
 

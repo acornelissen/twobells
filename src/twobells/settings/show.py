@@ -83,7 +83,7 @@ ITEMS = (
     Item("weather", "dashboard", "Weather", "The forecast, and the rain sentence under Next to catch.", _USUAL),
     Item("last_buses", "dashboard", "Last buses",
          "When each line's last bus goes, under the buses and in a bus's details.", _USUAL),
-    Item("area_map", "dashboard", "Around here", "Trains on the line, and the map of buses nearby.", _USUAL),
+    Item("area_map", "dashboard", "Around here", "Trains on the line and the map of nearby trains and buses.", _USUAL),
     Item("remind", "dashboard", "Remind me", "Reminders to leave, from Next to catch and a departure's details.",
          _USUAL),
     Item("calling_at", "dashboard", "Calling at", "The first train's stops, under its row.", _EVERYTHING),

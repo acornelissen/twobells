@@ -359,7 +359,7 @@ def _serve_with(args, store: Store, install: Install, runner, dash, problem: str
     from ..web import netguard
     from ..web import server as dashserver
 
-    history = hub = collector = mirror = None
+    history = hub = collector = mirror = train_map = None
     if install.fetch == "files" and "dashboard" in install.offered:
         # No pollers here (this service can't reach the internet): the fetch
         # service runs them and hands over what they find.
@@ -374,6 +374,11 @@ def _serve_with(args, store: Store, install: Install, runner, dash, problem: str
         hub = Hub(dash.title, dash.walk, tz=ZoneInfo(dash.timezone), row_strips=dash.options.row_strips,
                   show=dash.options.show, scrolling=dash.scrolling, leave=dash.options.leave_modes)
         collector = Collector(dash, hub, history, timetable_limits=document_limits(install))
+
+        if dash.train is not None and "area_map" in dash.options.show:
+            from ..dashboard.trainmap import TrainMap
+
+            train_map = TrainMap(dash, hub, collector.quiet, store.env())
 
     def healthy() -> bool:
         if mirror is not None:
@@ -467,6 +472,8 @@ def _serve_with(args, store: Store, install: Install, runner, dash, problem: str
             site.network_guard.check()
         if collector is not None:
             collector.start()
+            if train_map is not None:
+                train_map.start()
         if mirror is not None:
             mirror.start()
         if needs_setup(store):
@@ -496,6 +503,8 @@ def _serve_with(args, store: Store, install: Install, runner, dash, problem: str
                 watch.stop()
             if on_main:
                 signal.signal(signal.SIGTERM, previous)
+            if train_map is not None:
+                train_map.close()
             if hub is not None:
                 hub.close()
             if collector is not None and not collector.stop(timeout=5):

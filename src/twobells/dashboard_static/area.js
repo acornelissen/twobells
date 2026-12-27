@@ -1,7 +1,7 @@
 // "Around here": the trains on the line, drawn as a list of stations with
 // each placed train between them (across the page where it is wide enough:
 // the stations in a row, a marker per train on the rail and the trains
-// listed under it), and the area map of every live bus on
+// listed under it), and the area map of train reports and live buses on
 // your lines near your stops (GET /api/area). The map loads Leaflet only
 // when opened; its markers and popups are DOM nodes, never strings (Leaflet
 // would parse a string as HTML), and a list beside it says the same in words.
@@ -25,6 +25,8 @@ let area = null; // the last /api/area answer
 let areaAsked = 0;
 let request = 0;
 let fitted = false;
+let followArea = true;
+let trainLocations = "";
 
 const dialog = () => $("area-dialog");
 
@@ -178,26 +180,50 @@ function reported(vehicle) {
   return seconds === null ? "" : `reported ${age(seconds)}`;
 }
 
+function trains(data) {
+  const seconds = now() / 1000;
+  return list(data?.trains).filter((t) => obj(t) && num(t.lat) !== null && num(t.lon) !== null
+    && num(t.timestamp) !== null && t.timestamp <= seconds && seconds - t.timestamp < 300)
+    .slice(0, 10).map((t) => ({ ...t, rail: true, line: str(t.headcode) }));
+}
+
 function vehicles(data) {
+  return [...trains(data), ...buses(data)];
+}
+
+function buses(data) {
   return list(data?.vehicles).filter((v) => obj(v) && num(v.lat) !== null && num(v.lon) !== null)
     .slice(0, MAX_VEHICLES);
 }
 
 function describe(vehicle) {
+  if (vehicle.rail) {
+    return `Train ${vehicle.line} to ${str(vehicle.destination)}, last reported near ${str(vehicle.station)} ${age(now() / 1000 - vehicle.timestamp)}`;
+  }
   const next = str(vehicle.next_stop);
   return [`${str(vehicle.line)} to ${str(vehicle.destination)}`, next ? `next stop ${next}` : "",
     reported(vehicle)].filter(Boolean).join(", ");
 }
 
 function summary(data) {
-  const found = vehicles(data);
+  if (Array.isArray(data?.trains)) {
+    const n = trains(data).length;
+    const b = buses(data).length;
+    const rail = n ? `${n} ${n === 1 ? "train" : "trains"} reported in the last five minutes.` : "No recent train reports.";
+    return Array.isArray(data.vehicles) ? `${rail} ${b} ${b === 1 ? "bus" : "buses"} nearby.` : rail;
+  }
+  const found = buses(data);
   if (!data) return "No live buses around your stops yet.";
   if (!found.length) return "No live buses on your lines around your stops right now.";
   return `${found.length} ${found.length === 1 ? "bus" : "buses"} on your lines around your stops.`;
 }
 
-// The same bus marker as the bus map's (map.js), with its line number.
-function busIcon(vehicle) {
+// A train carries its headcode, a bus its line number as in map.js.
+function vehicleIcon(vehicle) {
+  if (vehicle.rail) return L.divIcon({
+    html: h("span", { class: "rail-pin" }, vehicle.line),
+    className: "area-marker", iconSize: [58, 28], iconAnchor: [29, 14],
+  });
   return L.divIcon({
     html: busPin(num(vehicle.bearing), str(vehicle.line)),
     className: "area-marker", iconSize: [34, 34], iconAnchor: [17, 17],
@@ -208,6 +234,7 @@ function ensureMap() {
   if (map) return;
   map = makeMap($("area-map"), { zoomControl: false });
   layers = L.layerGroup().addTo(map);
+  map.on?.("dragstart zoomstart", () => { followArea = false; });
 }
 
 function fitAll() {
@@ -217,26 +244,28 @@ function fitAll() {
   const box = list(area.box).map(num);
   if (points.length > 1) map.fitBounds(points, { padding: [32, 32], maxZoom: 16, animate: false });
   else if (box.length === 4 && box.every((v) => v !== null)) map.fitBounds([[box[1], box[0]], [box[3], box[2]]], { animate: false });
-  else if (points.length) map.setView(points[0], 15, { animate: false });
+  else if (points.length) map.setView(points[0], 14, { animate: false });
+  followArea = true;
 }
 
-// Each bus's key, the same from one answer to the next while it is listed:
+// Each marker's key, the same from one answer to the next while it is listed:
 // /api/area has no ids, so its line, destination and place among the buses
 // with both (they are sorted by line and destination).
-function busKeys(found) {
+function vehicleKeys(found) {
   const seen = new Map();
   return found.map((vehicle) => {
     const name = `${str(vehicle.line)}:${str(vehicle.destination)}`;
     const n = (seen.get(name) || 0) + 1;
     seen.set(name, n);
-    return `area-bus:${name}:${n}`;
+    return `area-${vehicle.rail ? "train" : "bus"}:${name}:${n}`;
   });
 }
 
 function drawMap() {
-  // The bus whose popup is open keeps it open on its new marker.
-  const keys = busKeys(vehicles(area));
-  const opened = [...markers].find(([, marker]) => marker.isPopupOpen())?.[1].busKey;
+  // The vehicle whose popup is open keeps it open on its new marker.
+  const found = vehicles(area);
+  const keys = vehicleKeys(found);
+  const opened = [...markers].find(([, marker]) => marker.isPopupOpen())?.[1].vehicleKey;
   layers.clearLayers();
   markers = new Map();
   for (const route of list(area.routes).filter(obj)) {
@@ -251,38 +280,45 @@ function drawMap() {
         { permanent: true, direction: "top", offset: [0, -6] })
       .addTo(layers);
   }
-  vehicles(area).forEach((vehicle, i) => {
-    const marker = L.marker([vehicle.lat, vehicle.lon], { icon: busIcon(vehicle), keyboard: false, zIndexOffset: 1000 })
-      .bindPopup(h("span", {}, h("strong", {}, `${str(vehicle.line)} to ${str(vehicle.destination)}`),
-        str(vehicle.next_stop) ? `. Next stop ${str(vehicle.next_stop)}` : "", `. ${reported(vehicle)}.`))
+  found.forEach((vehicle, i) => {
+    const marker = L.marker([vehicle.lat, vehicle.lon], {
+      icon: vehicleIcon(vehicle), keyboard: false, zIndexOffset: vehicle.rail ? 1100 : 1000,
+    })
+      .bindPopup(h("span", {}, describe(vehicle)))
       .addTo(layers);
-    marker.busKey = keys[i];
+    marker.vehicleKey = keys[i];
     markers.set(i, marker);
     if (keys[i] === opened) marker.openPopup();
   });
 }
 
-// Shows one bus on the map, from its button in the list. The map is scrolled
+// Shows one vehicle on the map, from its button in the list. The map is scrolled
 // into view first: on a phone the list is below it, and nothing else would
 // show that anything happened. A reader who asks for less motion gets a jump.
-function showBus(i) {
+function showVehicle(i) {
   const marker = markers.get(i);
   if (!map || !marker) return;
   $("area-map").scrollIntoView({ block: "nearest", behavior: reduceMotion() ? "auto" : "smooth" });
+  followArea = false;
   map.setView(marker.getLatLng(), Math.max(map.getZoom(), 16), { animate: !reduceMotion() });
   marker.openPopup();
 }
 
 // Drawn again with each snapshot while the map is open: a focused button
-// keeps the focus, found again by its bus's key.
+// keeps the focus, found again by its vehicle's key.
 function drawList() {
   const found = vehicles(area);
-  const keys = busKeys(found);
+  const keys = vehicleKeys(found);
   const key = focusKey();
+  const rail = Array.isArray(area?.trains);
+  const stops = list(area?.stops).length > 0;
+  setText($("area-lines"), rail ? "Last reported positions" : "Buses on your lines");
+  if ($("area-rail-note")) $("area-rail-note").hidden = !rail;
+  if ($("area-stop-heading")) $("area-stop-heading").hidden = !stops;
   setText($("area-dialog-summary"), summary(area));
   fill($("area-vehicles"), found.map((vehicle, i) => h("li", {},
     h("span", {}, describe(vehicle)), " ",
-    L ? h("button", { type: "button", class: "link", dataset: { focusKey: keys[i] }, on: { click: () => showBus(i) } },
+    L ? h("button", { type: "button", class: "link", dataset: { focusKey: keys[i] }, on: { click: () => showVehicle(i) } },
       "Show on map", h("span", { class: "vh" }, `: ${str(vehicle.line)} to ${str(vehicle.destination)}`)) : null)));
   refocus(key);
   fill($("area-stops"), list(area?.stops).filter(obj).map((stop) =>
@@ -293,10 +329,18 @@ function show() {
   setText($("area-status"), area ? "" : "There's no area map yet: the buses haven't been checked, or there's no timetable.");
   drawList();
   if (!L || !area) return;
+  $("area-map").hidden = false;
   ensureMap();
   map.invalidateSize();
   drawMap();
-  if (!fitted) { fitAll(); fitted = true; }
+  const locations = trains(area).map((v) => v.station).sort().join("|");
+  const refit = followArea && locations && locations !== trainLocations;
+  trainLocations = locations;
+  if ((!fitted || refit) && (vehicles(area).length || list(area.stops).length || list(area.box).length)) {
+    fitAll();
+    fitted = true;
+  }
+  $("area-map").hidden = !fitted;
 }
 
 async function fetchArea() {
@@ -306,6 +350,14 @@ async function fetchArea() {
     const data = await getJSON("/api/area");
     if (mine === request) area = obj(data);
   } catch { /* keep the last one */ }
+}
+
+// The signal feed changes independently of the departure board.
+export async function tickArea() {
+  if (!dialog().open || !Array.isArray(area?.trains) || Date.now() - areaAsked < 10000) return;
+  await fetchArea();
+  setText($("area-summary"), summary(area));
+  if (dialog().open) show();
 }
 
 export function setUpArea() {
@@ -367,10 +419,12 @@ export async function renderArea(snapshot) {
     return;
   }
   renderLine(snapshot);
-  section.hidden = !obj(snapshot.trains) && !obj(snapshot.buses);
-  const buses = !!obj(snapshot.buses);
-  $("area-buses").hidden = !buses;
-  if (!buses) return;
+  section.hidden = !obj(snapshot.trains) && !obj(snapshot.buses) && !snapshot.train_map;
+  const rail = snapshot.train_map === true;
+  const hasBuses = !!obj(snapshot.buses);
+  $("area-buses").hidden = !hasBuses && !rail;
+  if (!hasBuses && !rail) return;
+  setText($("area-nearby"), rail ? (hasBuses ? "Trains and buses nearby" : "Trains nearby") : "Buses nearby");
   if (dialog().open || Date.now() - areaAsked > AREA_EVERY_MS) await fetchArea();
   setText($("area-summary"), summary(area));
   if (dialog().open) show();

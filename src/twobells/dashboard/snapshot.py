@@ -1033,10 +1033,19 @@ class Hub:
         return {"version": version, "snapshot": json.loads(body), "lookups": lookups, "previous": previous,
                 "area": area}
 
+    def train_rows(self) -> list[dict]:
+        """Published rows are immutable once handed to the hub."""
+        with self._lock:
+            trains = self._parts.get("trains")
+            return trains["rows"] if isinstance(trains, dict) else []
+
     def put(self, name: str, value) -> None:
         """Keep a resource the server answers with on its own (the area map's
         "area"), outside the snapshot and its version. None removes it."""
         with self._lock:
+            if name == "train_map" and "train_map" not in self._static and value is not None:
+                self._static["train_map"] = True
+                self._rebuild()
             if value is None:
                 self._resources.pop(name, None)
             else:
