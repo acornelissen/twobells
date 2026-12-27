@@ -261,6 +261,19 @@ def test_lookups_previous_and_the_area_come_through(spool):
     assert mirror.get("area") == AREA and mirror.get("other") is None
 
 
+def test_compact_map_rows_preserve_json_values_across_lookups(spool):
+    data = good_file(spool)
+    row = data["lookups"][BUS_ID]
+    row["bus"].update(destination="Café", path=[[53.4438, -1.9632]], vehicle=None, live=True)
+    put(spool, data)
+    mirror = mirror_of(spool)
+    assert mirror.check()
+    shown = mirror.lookup(BUS_ID)
+    assert shown == row
+    shown["bus"]["path"].clear()
+    assert mirror.lookup(BUS_ID) == row
+
+
 def test_map_lookups_preserve_large_rows_and_fall_back_on_empty_rows(spool):
     data = good_file(spool)
     data["lookups"][OLD_ID] = {}

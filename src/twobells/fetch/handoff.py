@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import json
 import logging
+import marshal
 import math
 import os
 import re
@@ -213,17 +214,29 @@ class SnapshotWriter:
             self._thread.join(timeout)
 
 
+class _PackedRow:
+    """An in-process copy of a checked JSON row. Never read marshal data from the spool."""
+
+    __slots__ = ("_data",)
+
+    def __init__(self, row: dict) -> None:
+        self._data = marshal.dumps(row)
+
+    def small(self) -> bool:
+        return len(self._data) <= 64 * 1024
+
+    def unpack(self) -> dict:
+        return marshal.loads(self._data)  # noqa: S302 - only bytes from our own dumps above
+
+
 def _compact(rows: dict) -> None:
-    """Keep validated rows as JSON instead of two generations of Python map points."""
+    """Avoid retaining two generations of expanded map points or formatting every float as text."""
     for key, row in rows.items():
-        try:
-            text = encode(row)
-        except ValueError:
-            raise Refused("lookup has a non-finite number") from None
-        # Share unusually large rows rather than expanding a copy per connection.
-        # An empty row must still fall back to the previous generation.
-        if row and len(text) <= 64 * 1024:
-            rows[key] = text
+        if not row:  # An empty row must still fall back to the previous generation.
+            continue
+        packed = _PackedRow(row)
+        if packed.small():  # Share large rows rather than expanding a copy per connection.
+            rows[key] = packed
 
 
 class SnapshotMirror:
@@ -257,8 +270,8 @@ class SnapshotMirror:
         shown = json.loads(placeholder.current()[1])
         self._version = shown["version"] = first_version(clock())  # its own, from when this run started
         self._body = encode(shown).encode("ascii")
-        self._lookups: dict[str, str | dict] = {}
-        self._previous: dict[str, str | dict] = {}
+        self._lookups: dict[str, _PackedRow | dict] = {}
+        self._previous: dict[str, _PackedRow | dict] = {}
         self._area: dict | None = None
         self._shown: tuple[str, int] | None = None  # the (run, version) on show
         self._made: float | None = None
@@ -369,7 +382,7 @@ class SnapshotMirror:
     def lookup(self, row_id: str) -> dict | None:
         with self._lock:
             row = self._lookups.get(row_id) or self._previous.get(row_id)
-        return json.loads(row) if isinstance(row, str) else row
+        return row.unpack() if isinstance(row, _PackedRow) else row
 
     def get(self, name: str) -> dict | None:
         with self._lock:
